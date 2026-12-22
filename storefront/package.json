@@ -1,0 +1,18 @@
+{
+	"name": "storefront",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "concurrently -k -n BUILD,SERVE \"tsup --sourcemap inline --watch\" \"serve dist -l 8080 --cors\"",
+		"build": "tsup",
+		"test": "vitest run",
+		"typecheck": "tsc"
+	},
+	"devDependencies": {
+		"@tiendanube/nube-sdk-jsx": "^0.24.0",
+		"@tiendanube/nube-sdk-types": "^0.116.0",
+		"@tiendanube/nube-sdk-ui": "^0.26.0",
+		"concurrently": "^9.1.2",
+		"serve": "^14.2.4"
+	}
+}

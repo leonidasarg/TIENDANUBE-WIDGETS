@@ -1,3 +1,53 @@
 # Widgets para Tiendanube
 
-App privada de Tiendanube que agrega widgets a la página de producto.
+App privada de Tiendanube que agrega widgets a la página de producto con [NubeSDK](https://nuvemshop.dev/apps/nube-sdk/overview).
+
+| Widget | Qué muestra | Dónde |
+| --- | --- | --- |
+| Cuotas sin interés | "3 cuotas sin interés de $6.666,67" | Debajo del precio |
+
+El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
+
+## Partes
+
+- `server/`: login con Tiendanube, página de configuración, webhooks de privacidad y la configuración pública que lee el widget. Node y Postgres.
+- `storefront/`: el script de NubeSDK. NubeSDK [corre un solo script por app](https://github.com/TiendaNube/nube-sdk/issues/611), así que todos los widgets van en este mismo archivo.
+- `shared/`: el formato de la configuración que comparten los dos.
+
+## Desarrollo
+
+Hace falta Node 22 y un Postgres.
+
+```sh
+npm install
+cp .env.example .env    # completar los valores
+npm run dev:server
+PUBLIC_URL=http://localhost:3000 npm run dev:storefront
+```
+
+`dev:storefront` sirve el widget en `http://localhost:8080/main.min.js`, la dirección que pide el modo desarrollo del Portal de Partners.
+
+Controles: `npm run lint`, `npm run typecheck` y `npm test`. Las pruebas de Postgres corren si está definida `TEST_DATABASE_URL`.
+
+## Configuración en el Portal de Partners
+
+Permisos: **Scripts** y **Productos (solo lectura)**. Cambiarlos después obliga a reinstalar la app en cada tienda.
+
+| Campo | Valor |
+| --- | --- |
+| URL de la app | `PUBLIC_URL/config` |
+| URL de redirección | `PUBLIC_URL/auth/callback` |
+| Webhook store/redact | `PUBLIC_URL/webhooks/store-redact` |
+| Webhook customers/redact | `PUBLIC_URL/webhooks/customers-redact` |
+| Webhook customers/data_request | `PUBLIC_URL/webhooks/customers-data-request` |
+
+## Publicar
+
+1. Servidor en Render: crear un Blueprint con este repositorio (lee `render.yaml`) y cargar `TIENDANUBE_CLIENT_SECRET` y `DATABASE_URL`. Con un dominio propio, sumar `PUBLIC_URL`. En otro hosting: definir las variables de `.env.example`, `npm ci && npm run build`, y arrancar con `npm start`. Las tablas se crean solas, en el esquema `widgets`.
+2. Widget: `PUBLIC_URL=https://... npm run build -w storefront` y subir `storefront/dist/main.min.js` como versión del script, con "Usa NubeSDK" activado e instalación automática. La URL del servidor queda dentro del archivo: si cambia, hay que volver a compilarlo y subirlo.
+
+## Datos y seguridad
+
+- El Client Secret y las claves van solo como variables de entorno.
+- El token de cada tienda se guarda cifrado (AES-256-GCM).
+- La app no guarda datos de compradores. `store/redact` borra todo lo de la tienda.

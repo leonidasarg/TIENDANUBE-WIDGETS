@@ -1,0 +1,108 @@
+import postgres from "postgres";
+import type { InstallmentsSettings } from "./installments.ts";
+
+export type Installation = {
+	storeId: string;
+	accessTokenEncrypted: string;
+	scope: string;
+};
+
+export interface Repository {
+	saveInstallation(installation: Installation): Promise<void>;
+	hasInstallation(storeId: string): Promise<boolean>;
+	getInstallments(storeId: string): Promise<InstallmentsSettings | null>;
+	saveInstallments(
+		storeId: string,
+		settings: InstallmentsSettings,
+	): Promise<void>;
+	/** Removes the installation and every setting of the store. */
+	deleteStore(storeId: string): Promise<void>;
+}
+
+// A dedicated schema, because hosts such as Supabase publish the tables in
+// `public` through an HTTP API.
+const SCHEMA = `
+	create schema if not exists widgets;
+
+	create table if not exists widgets.stores (
+		id bigint primary key,
+		access_token_encrypted text not null,
+		scope text not null,
+		installed_at timestamptz not null default now(),
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.installments (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		count integer not null check (count between 2 and 24),
+		min_price numeric(12, 2) not null check (min_price >= 0),
+		updated_at timestamptz not null default now()
+	);
+`;
+
+const isLocal = (databaseUrl: string) =>
+	["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname);
+
+export async function createPostgresRepository(
+	databaseUrl: string,
+): Promise<Repository & { close(): Promise<void> }> {
+	// `prepare: false` keeps it working behind transaction poolers.
+	const sql = postgres(databaseUrl, {
+		prepare: false,
+		ssl: isLocal(databaseUrl) ? false : "require",
+		onnotice: () => {},
+	});
+	await sql.unsafe(SCHEMA);
+
+	return {
+		async saveInstallation({ storeId, accessTokenEncrypted, scope }) {
+			await sql`
+				insert into widgets.stores (id, access_token_encrypted, scope)
+				values (${storeId}, ${accessTokenEncrypted}, ${scope})
+				on conflict (id) do update set
+					access_token_encrypted = excluded.access_token_encrypted,
+					scope = excluded.scope,
+					updated_at = now()
+			`;
+		},
+
+		async hasInstallation(storeId) {
+			const rows =
+				await sql`select 1 from widgets.stores where id = ${storeId}`;
+			return rows.length > 0;
+		},
+
+		async getInstallments(storeId) {
+			const [row] = await sql`
+				select enabled, count, min_price
+				from widgets.installments
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				count: row.count,
+				minPrice: Number(row.min_price),
+			};
+		},
+
+		async saveInstallments(storeId, { enabled, count, minPrice }) {
+			await sql`
+				insert into widgets.installments (store_id, enabled, count, min_price)
+				values (${storeId}, ${enabled}, ${count}, ${minPrice})
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					count = excluded.count,
+					min_price = excluded.min_price,
+					updated_at = now()
+			`;
+		},
+
+		async deleteStore(storeId) {
+			await sql`delete from widgets.stores where id = ${storeId}`;
+		},
+
+		close: () => sql.end(),
+	};
+}

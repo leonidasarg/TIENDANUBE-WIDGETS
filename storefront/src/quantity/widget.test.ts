@@ -8,6 +8,7 @@ const config: QuantityPromoConfig = {
 		{ quantity: 2, percent: 10, label: "Más elegido" },
 		{ quantity: 3, percent: 15, label: "Más conveniente" },
 	],
+	categories: [],
 	productHandles: [],
 	includeOnSale: false,
 };
@@ -23,7 +24,14 @@ const variant = (id: number, price: string | null, extra = {}) => ({
 
 const productPage = (...variants: ReturnType<typeof variant>[]) => ({
 	type: "product",
-	data: { product: { id: 1, handle: { es: "malbec" }, variants } },
+	data: {
+		product: {
+			id: 1,
+			handle: { es: "malbec" },
+			categories: [{ id: 5, name: "Vinos" }],
+			variants,
+		},
+	},
 });
 
 type Node = {
@@ -167,7 +175,7 @@ describe("widget de promos por cantidad", () => {
 		expect((await setup(stock(1))).text()).toBe("");
 	});
 
-	it("respeta los productos y los precios promocionales configurados", async () => {
+	it("respeta las categorías, los productos y los precios promocionales configurados", async () => {
 		const page = productPage(variant(10, "20000.00"));
 		const onSale = productPage(
 			variant(10, "20000.00", { has_promotional_price: true }),
@@ -175,11 +183,22 @@ describe("widget de promos por cantidad", () => {
 		const texts = [
 			await setup(page, { productHandles: ["malbec"] }),
 			await setup(onSale, { includeOnSale: true }),
+			await setup(page, { categories: ["vinos"] }),
+			await setup(page, { categories: ["Aceites"] }),
 			await setup(page, { productHandles: ["otro"] }),
 			await setup(onSale),
 			await setup(productPage(variant(10, null))),
 			await setup({ type: "home", data: {} }),
 		].map((store) => store.text() !== "");
-		expect(texts).toEqual([true, true, false, false, false, false]);
+		expect(texts).toEqual([
+			true,
+			true,
+			true,
+			false,
+			false,
+			false,
+			false,
+			false,
+		]);
 	});
 });

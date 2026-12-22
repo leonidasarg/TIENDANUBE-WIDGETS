@@ -131,6 +131,9 @@ const SCHEMA = `
 		updated_at timestamptz not null default now()
 	);
 
+	alter table widgets.quantity_promos
+		add column if not exists categories jsonb not null default '[]';
+
 	create table if not exists widgets.countdown_banners (
 		store_id bigint primary key references widgets.stores (id) on delete cascade,
 		enabled boolean not null,
@@ -294,7 +297,7 @@ export async function createPostgresRepository(
 
 		async getQuantityPromo(storeId) {
 			const [row] = await sql`
-				select enabled, tiers, product_handles, include_on_sale
+				select enabled, tiers, categories, product_handles, include_on_sale
 				from widgets.quantity_promos
 				where store_id = ${storeId}
 			`;
@@ -302,6 +305,7 @@ export async function createPostgresRepository(
 			return {
 				enabled: row.enabled,
 				tiers: row.tiers,
+				categories: row.categories,
 				productHandles: row.product_handles,
 				includeOnSale: row.include_on_sale,
 			};
@@ -309,18 +313,19 @@ export async function createPostgresRepository(
 
 		async saveQuantityPromo(
 			storeId,
-			{ enabled, tiers, productHandles, includeOnSale },
+			{ enabled, tiers, categories, productHandles, includeOnSale },
 		) {
 			await sql`
 				insert into widgets.quantity_promos
-					(store_id, enabled, tiers, product_handles, include_on_sale)
+					(store_id, enabled, tiers, categories, product_handles, include_on_sale)
 				values (
 					${storeId}, ${enabled}, ${sql.json(tiers)},
-					${sql.json(productHandles)}, ${includeOnSale}
+					${sql.json(categories)}, ${sql.json(productHandles)}, ${includeOnSale}
 				)
 				on conflict (store_id) do update set
 					enabled = excluded.enabled,
 					tiers = excluded.tiers,
+					categories = excluded.categories,
 					product_handles = excluded.product_handles,
 					include_on_sale = excluded.include_on_sale,
 					updated_at = now()

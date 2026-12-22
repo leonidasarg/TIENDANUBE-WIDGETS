@@ -149,6 +149,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			quantityPromo: quantityPromo?.enabled
 				? {
 						tiers: quantityPromo.tiers,
+						categories: quantityPromo.categories,
 						productHandles: quantityPromo.productHandles,
 						includeOnSale: quantityPromo.includeOnSale,
 					}

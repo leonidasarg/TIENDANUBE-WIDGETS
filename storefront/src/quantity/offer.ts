@@ -8,6 +8,7 @@ import type {
 	QuantityTier,
 } from "../../../shared/widget-config.ts";
 import { formatMoney } from "../installments/message.ts";
+import { matchScope } from "../scope.ts";
 
 export type SelectedVariant = { productId: number; variantId: number };
 
@@ -37,20 +38,13 @@ export type QuantityOffer = SelectedVariant & { options: QuantityOption[] };
 export function quantityOffer(
 	state: Readonly<NubeSDKState>,
 	selected: SelectedVariant | null,
-	{ tiers, productHandles, includeOnSale }: QuantityPromoConfig,
+	promo: QuantityPromoConfig,
 ): QuantityOffer | null {
 	const { page } = state.location;
 	if (page.type !== "product") return null;
 	const { product } = page.data;
 
-	if (
-		productHandles.length > 0 &&
-		!Object.values(product.handle).some((handle) =>
-			productHandles.includes(String(handle)),
-		)
-	) {
-		return null;
-	}
+	if (!matchScope(product, promo)) return null;
 
 	// The state does not say which variant is selected when the page opens.
 	// With several, wait for the event: adding a guess would sell another one.
@@ -62,11 +56,13 @@ export function quantityOffer(
 				: undefined;
 	if (!variant?.price || !/^\d+(\.\d+)?$/.test(variant.price)) return null;
 	const price = Number(variant.price);
-	if (price <= 0 || (variant.has_promotional_price && !includeOnSale)) {
+	if (price <= 0 || (variant.has_promotional_price && !promo.includeOnSale)) {
 		return null;
 	}
 
-	const available = tiers.filter(({ quantity }) => hasStock(variant, quantity));
+	const available = promo.tiers.filter(({ quantity }) =>
+		hasStock(variant, quantity),
+	);
 	if (available.length === 0) return null;
 
 	const currency = state.store.currency_details;

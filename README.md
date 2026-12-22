@@ -17,7 +17,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
 
-El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiendanube del tipo "Descuento progresivo por cantidad", automática, con las mismas cantidades, porcentajes y productos. Así la app no necesita más permisos.
+El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiendanube del tipo "Descuento progresivo por cantidad", automática, con las mismas cantidades, los mismos porcentajes y el mismo alcance (toda la tienda, categorías o productos). Así la app no necesita más permisos.
 
 El banner se oculta solo al llegar la fecha de fin, que es la misma para todos los visitantes. El cupón se crea aparte, en Tiendanube, con la misma fecha: la app no sabe si el código existe. El reloj usa [signals](https://www.npmjs.com/package/@tiendanube/nube-sdk-signals), que cambian solo los números sin volver a dibujar el banner.
 

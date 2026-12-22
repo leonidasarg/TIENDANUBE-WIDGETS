@@ -66,14 +66,17 @@ describe("widget de cuotas sin interés", () => {
 		expect(store.fetchMock).toHaveBeenCalledWith(
 			"https://widgets.example/widget/config/789",
 		);
-		expect(store.shown()).toContain("3 cuotas sin interés de $6.666,67");
+		expect(store.shown()).toContain("cuotas");
+		expect(store.shown()).toContain("sin interés");
+		expect(store.shown()).toContain("$6.666,67");
+		expect(store.shown()).toContain("Pagás $20.000,00 en total");
 	});
 
 	it("separa los miles en importes grandes", async () => {
 		const store = setup(productPage(1, "3703703.70"));
 		store.start();
 		await store.settle();
-		expect(store.shown()).toContain("de $1.234.567,90");
+		expect(store.shown()).toContain("$1.234.567,90");
 	});
 
 	it("espera la variante elegida si los precios son distintos", async () => {
@@ -82,9 +85,9 @@ describe("widget de cuotas sin interés", () => {
 		await store.settle();
 		expect(store.shown()).toBeUndefined();
 		store.select(1, "6000.00");
-		expect(store.shown()).toContain("de $2.000,00");
+		expect(store.shown()).toContain("$2.000,00");
 		store.select(1, "3000.00");
-		expect(store.shown()).toContain("de $1.000,00");
+		expect(store.shown()).toContain("$1.000,00");
 	});
 
 	it("respeta la variante anunciada antes de recibir la configuración", async () => {
@@ -92,7 +95,7 @@ describe("widget de cuotas sin interés", () => {
 		store.start();
 		store.select(1, "6000.00");
 		await store.settle();
-		expect(store.shown()).toContain("de $2.000,00");
+		expect(store.shown()).toContain("$2.000,00");
 	});
 
 	it("no arrastra la variante de otro producto", async () => {
@@ -101,7 +104,7 @@ describe("widget de cuotas sin interés", () => {
 		await store.settle();
 		store.select(1, "3000.00");
 		store.navigate(productPage(2, "9000.00"));
-		expect(store.shown()).toContain("de $3.000,00");
+		expect(store.shown()).toContain("$3.000,00");
 	});
 
 	it("respeta el precio mínimo", async () => {
@@ -112,7 +115,7 @@ describe("widget de cuotas sin interés", () => {
 		store.start();
 		await store.settle();
 		store.select(1, "10000.00");
-		expect(store.shown()).toContain("de $3.333,33");
+		expect(store.shown()).toContain("$3.333,33");
 		store.select(1, "9999.99");
 		expect(store.shown()).toBeUndefined();
 	});

@@ -1,8 +1,7 @@
-import { Text } from "@tiendanube/nube-sdk-jsx";
 import type { NubeSDK, NubeSDKState } from "@tiendanube/nube-sdk-types";
-import { styled, theme } from "@tiendanube/nube-sdk-ui";
 import type { InstallmentsConfig } from "../../../shared/widget-config.ts";
-import { installmentsMessage } from "./message.ts";
+import { InstallmentsCard } from "./card.tsx";
+import { installmentsOffer } from "./message.ts";
 import {
 	type SelectedVariant,
 	currentPrice,
@@ -10,15 +9,6 @@ import {
 } from "./price.ts";
 
 const SLOT = "after_product_detail_price";
-
-const Message = styled(Text)`
-	margin: 8px 0;
-	font-family: ${theme.typography.body.font};
-	font-size: 16px;
-	line-height: 1.4;
-	font-weight: 600;
-	color: ${theme.color.main.foreground};
-`;
 
 export async function startInstallments(
 	nube: NubeSDK,
@@ -31,13 +21,14 @@ export async function startInstallments(
 	const update = (state: Readonly<NubeSDKState>) => {
 		if (!config) return;
 		const price = currentPrice(state, selected);
-		const message =
+		const offer =
 			price === null
 				? null
-				: installmentsMessage(price, config, state.store.currency_details);
-		if (message === shown) return;
-		shown = message;
-		if (message) nube.render(SLOT, <Message>{message}</Message>);
+				: installmentsOffer(price, config, state.store.currency_details);
+		const next = offer && JSON.stringify(offer);
+		if (next === shown) return;
+		shown = next;
+		if (offer) nube.render(SLOT, <InstallmentsCard {...offer} />);
 		else nube.clearSlot(SLOT);
 	};
 

@@ -1,8 +1,10 @@
 import postgres from "postgres";
 import type { CountdownBannerSettings } from "./countdown.ts";
+import type { FaqSettings } from "./faq.ts";
 import type { InstallmentsSettings } from "./installments.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
 import type { FreeShippingSettings } from "./shipping.ts";
+import type { SizeGuideSettings } from "./sizes.ts";
 
 export type Installation = {
 	storeId: string;
@@ -33,6 +35,10 @@ export interface Repository {
 		storeId: string,
 		settings: FreeShippingSettings,
 	): Promise<void>;
+	getFaq(storeId: string): Promise<FaqSettings | null>;
+	saveFaq(storeId: string, settings: FaqSettings): Promise<void>;
+	getSizeGuide(storeId: string): Promise<SizeGuideSettings | null>;
+	saveSizeGuide(storeId: string, settings: SizeGuideSettings): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
 }
@@ -83,6 +89,20 @@ const SCHEMA = `
 		min_amount numeric(12, 2) check (min_amount > 0),
 		scope text not null,
 		placement text not null check (placement in ('bar', 'product', 'both')),
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.faqs (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		questions jsonb not null,
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.size_guides (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		tables jsonb not null,
 		updated_at timestamptz not null default now()
 	);
 `;
@@ -241,6 +261,46 @@ export async function createPostgresRepository(
 					min_amount = excluded.min_amount,
 					scope = excluded.scope,
 					placement = excluded.placement,
+					updated_at = now()
+			`;
+		},
+
+		async getFaq(storeId) {
+			const [row] = await sql`
+				select enabled, questions
+				from widgets.faqs
+				where store_id = ${storeId}
+			`;
+			return row ? { enabled: row.enabled, questions: row.questions } : null;
+		},
+
+		async saveFaq(storeId, { enabled, questions }) {
+			await sql`
+				insert into widgets.faqs (store_id, enabled, questions)
+				values (${storeId}, ${enabled}, ${sql.json(questions)})
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					questions = excluded.questions,
+					updated_at = now()
+			`;
+		},
+
+		async getSizeGuide(storeId) {
+			const [row] = await sql`
+				select enabled, tables
+				from widgets.size_guides
+				where store_id = ${storeId}
+			`;
+			return row ? { enabled: row.enabled, tables: row.tables } : null;
+		},
+
+		async saveSizeGuide(storeId, { enabled, tables }) {
+			await sql`
+				insert into widgets.size_guides (store_id, enabled, tables)
+				values (${storeId}, ${enabled}, ${sql.json(tables)})
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					tables = excluded.tables,
 					updated_at = now()
 			`;
 		},

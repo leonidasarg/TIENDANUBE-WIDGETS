@@ -8,6 +8,8 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Promos por cantidad | "Llevando 2 · 10% OFF", con etiquetas como "Más elegido", y un botón que agrega esa cantidad | Arriba del botón de compra |
 | Banner con cuenta regresiva | Un texto, el reloj hasta la fecha de fin y un cupón para copiar. Sin fecha, sirve como aviso | Barra superior, arriba del precio o en los dos |
 | Envío gratis | "Te faltan $20.000 para el envío gratis", con una barra de avance, y la etiqueta "Envío gratis desde $50.000" | Barra inferior, debajo del botón de compra o en los dos |
+| Preguntas frecuentes | Preguntas que se abren al tocarlas, para todos los productos, una categoría o un producto | Debajo del cálculo de envío |
+| Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Arriba de las variantes |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
 
@@ -16,6 +18,8 @@ El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiend
 El banner se oculta solo al llegar la fecha de fin, que es la misma para todos los visitantes. El cupón se crea aparte, en Tiendanube, con la misma fecha: la app no sabe si el código existe. El reloj usa [signals](https://www.npmjs.com/package/@tiendanube/nube-sdk-signals), que cambian solo los números sin volver a dibujar el banner.
 
 El widget de envío gratis anuncia el que la tienda crea en Tiendanube (**Descuentos > Envío gratis**), con el mismo monto. Si hay límites de zona o de medio de envío, se aclaran en la configuración. La documentación no dice si el mínimo se compara antes o después de los descuentos, así que la barra usa el importe más bajo. Ipanema ya muestra un aviso en el producto y otro en el carrito cuando el envío gratis no tiene límites: ahí alcanza con la barra.
+
+Las preguntas frecuentes y los talles eligen los productos por nombre de categoría (sin distinguir mayúsculas ni acentos) o por link. En los talles gana la tabla del producto, después la de su categoría y después la general. Ipanema ya trae una sección de preguntas frecuentes y un link a una guía de talles, los mismos para todos los productos: conviene usar una cosa o la otra.
 
 ## Partes
 

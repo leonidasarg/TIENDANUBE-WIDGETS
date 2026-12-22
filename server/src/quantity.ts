@@ -128,7 +128,7 @@ export function parseQuantityPromoForm(
 }
 
 /** Takes a product link, such as `/productos/malbec-x6/?variant=1`, or a handle. */
-function parseHandle(value: string): string | null {
+export function parseHandle(value: string): string | null {
 	const handle = value.includes("/")
 		? value.match(/\/(?:productos|produtos|products)\/([^/?#]+)/)?.[1]
 		: value;

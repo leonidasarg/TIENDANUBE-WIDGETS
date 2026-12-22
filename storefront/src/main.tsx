@@ -2,9 +2,11 @@ import { useSignals } from "@tiendanube/nube-sdk-signals";
 import type { NubeSDK } from "@tiendanube/nube-sdk-types";
 import type { WidgetConfig } from "../../shared/widget-config.ts";
 import { startCountdownBanner } from "./countdown/widget.tsx";
+import { startFaq } from "./faq/widget.tsx";
 import { startInstallments } from "./installments/widget.tsx";
 import { startQuantityPromo } from "./quantity/widget.tsx";
 import { startFreeShipping } from "./shipping/widget.tsx";
+import { startSizeGuide } from "./sizes/widget.tsx";
 
 /** Replaced at build time, see tsup.config.js. */
 declare const __SERVER_URL__: string;
@@ -29,6 +31,14 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ freeShipping }) => freeShipping),
 	);
+	startFaq(
+		nube,
+		config.then(({ faq }) => faq),
+	);
+	startSizeGuide(
+		nube,
+		config.then(({ sizeGuide }) => sizeGuide),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -44,6 +54,8 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 			quantityPromo: null,
 			countdownBanner: null,
 			freeShipping: null,
+			faq: null,
+			sizeGuide: null,
 		};
 	}
 }

@@ -5,6 +5,7 @@ import {
 	MAX_COUPON,
 	MAX_MESSAGE,
 } from "./countdown.ts";
+import { type FaqForm, MAX_ANSWER, MAX_QUESTION } from "./faq.ts";
 import {
 	type InstallmentsSettings,
 	MAX_COUNT,
@@ -18,6 +19,7 @@ import {
 	type QuantityPromoForm,
 } from "./quantity.ts";
 import { type FreeShippingForm, MAX_SCOPE } from "./shipping.ts";
+import { MAX_NOTE, MAX_TITLE, type SizeGuideForm } from "./sizes.ts";
 
 const CSS = `
 	:root { color-scheme: light; }
@@ -52,6 +54,12 @@ const CSS = `
 	input.field { margin-bottom: 20px; }
 	.option { display: flex; gap: 10px; align-items: center; padding: 6px 0; font-weight: 400; }
 	.option input { width: 20px; height: 20px; margin: 0; }
+	.item label { margin-top: 12px; font-size: 14px; }
+	.item textarea { margin: 4px 0 0; }
+	.item input { margin-top: 4px; font-weight: 400; }
+	.item .help { margin-top: 0; }
+	.short { min-height: 60px; }
+	.cells { min-height: 150px; font: 14px/1.6 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
 	li { margin-bottom: 6px; }
 	@media (max-width: 480px) { .tier { grid-template-columns: 1fr 1fr; } .tier label:last-child { grid-column: 1 / -1; } }
 `;
@@ -77,6 +85,8 @@ const WIDGETS = [
 	{ id: "quantity", href: "/config/quantity", name: "Promos por cantidad" },
 	{ id: "banner", href: "/config/banner", name: "Banner" },
 	{ id: "shipping", href: "/config/shipping", name: "Envío gratis" },
+	{ id: "faq", href: "/config/faq", name: "Preguntas frecuentes" },
+	{ id: "sizes", href: "/config/sizes", name: "Talles" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -480,6 +490,176 @@ export function FreeShippingPage({
 					))}
 				</fieldset>
 
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+function ScopeField({ name, value }: { name: string; value: string }) {
+	return (
+		<>
+			<label for={name}>Dónde se muestra</label>
+			<p class="help" id={`${name}-help`}>
+				Nombres de categorías o links de productos, uno por línea. Vacío: en
+				todos los productos.
+			</p>
+			<textarea
+				id={name}
+				class="short"
+				name={name}
+				aria-describedby={`${name}-help`}
+			>
+				{value}
+			</textarea>
+		</>
+	);
+}
+
+export function FaqPage({
+	form,
+	saved = false,
+	error,
+}: {
+	form: FaqForm;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Preguntas frecuentes">
+			<WidgetNav current="faq" />
+			<h1>Preguntas frecuentes</h1>
+			<p>
+				Muestra en la página de producto una lista de preguntas que se abren al
+				tocarlas. Cada una puede ir en todos los productos, en una categoría o
+				en un producto.
+			</p>
+			<p>
+				Algunas plantillas, como Ipanema, ya traen una sección de preguntas
+				frecuentes para la página de producto. Usá una de las dos, para no
+				repetirlas.
+			</p>
+			<Notices saved={saved} error={error} />
+			<form method="post" action="/config/faq">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+				<p class="help">
+					Para borrar una pregunta, vaciá sus campos. Al guardar aparecen más
+					lugares.
+				</p>
+				{form.questions.map((item, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed
+					<fieldset class="item" key={`question${index}`}>
+						<legend>Pregunta {index + 1}</legend>
+						<label>
+							Pregunta
+							<input
+								type="text"
+								name={`question${index}`}
+								maxlength={MAX_QUESTION}
+								placeholder={
+									index === 0 ? "Ejemplo: ¿Puedo cambiar el talle?" : undefined
+								}
+								value={item.question}
+							/>
+						</label>
+						<label for={`answer${index}`}>Respuesta</label>
+						<textarea
+							id={`answer${index}`}
+							name={`answer${index}`}
+							maxlength={MAX_ANSWER}
+						>
+							{item.answer}
+						</textarea>
+						<ScopeField name={`scope${index}`} value={item.scope} />
+					</fieldset>
+				))}
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+const CELLS_EXAMPLE = `Ejemplo:
+Talle | Cintura (cm) | Cadera (cm)
+S | 60 a 66 | 88 a 94
+M | 67 a 73 | 95 a 101`;
+
+export function SizeGuidePage({
+	form,
+	saved = false,
+	error,
+}: {
+	form: SizeGuideForm;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Tabla de talles">
+			<WidgetNav current="sizes" />
+			<h1>Tabla de talles</h1>
+			<p>
+				Agrega "Tabla de talles" en la página de producto, arriba de las
+				variantes. Se abre ahí mismo, con las medidas de esa prenda.
+			</p>
+			<p>
+				Algunas plantillas, como Ipanema, ya permiten poner un link a una guía
+				de talles, la misma para toda la tienda. Si usás este widget, sacá ese
+				link.
+			</p>
+			<Notices saved={saved} error={error} />
+			<form method="post" action="/config/sizes">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+				<p class="help">
+					Si un producto tiene su propia tabla, se muestra esa. Si no, la de su
+					categoría. Si tampoco hay, la que dejaste para todos. Para borrar una
+					tabla, vaciá sus campos. Al guardar aparece lugar para otra.
+				</p>
+				{form.tables.map((table, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed
+					<fieldset class="item" key={`table${index}`}>
+						<legend>Tabla {index + 1}</legend>
+						<label>
+							Título (opcional)
+							<input
+								type="text"
+								name={`title${index}`}
+								maxlength={MAX_TITLE}
+								placeholder={index === 0 ? "Ejemplo: Calzas" : undefined}
+								value={table.title}
+							/>
+						</label>
+						<label for={`cells${index}`}>Medidas</label>
+						<p class="help" id={`cells${index}-help`}>
+							Copiá y pegá la tabla desde Excel o Google Sheets, o separá las
+							columnas con una barra |. La primera línea son los títulos.
+						</p>
+						<textarea
+							id={`cells${index}`}
+							class="cells"
+							name={`cells${index}`}
+							aria-describedby={`cells${index}-help`}
+							placeholder={index === 0 ? CELLS_EXAMPLE : undefined}
+						>
+							{table.cells}
+						</textarea>
+						<label for={`note${index}`}>Cómo medirse (opcional)</label>
+						<textarea
+							id={`note${index}`}
+							class="short"
+							name={`note${index}`}
+							maxlength={MAX_NOTE}
+						>
+							{table.note}
+						</textarea>
+						<ScopeField name={`scope${index}`} value={table.scope} />
+					</fieldset>
+				))}
 				<button type="submit">Guardar</button>
 			</form>
 		</Layout>

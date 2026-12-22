@@ -11,6 +11,7 @@ import {
 import { createApp } from "../src/app.tsx";
 import type { CountdownBannerSettings } from "../src/countdown.ts";
 import { decrypt } from "../src/crypto.ts";
+import type { FaqSettings } from "../src/faq.ts";
 import type { InstallmentsSettings } from "../src/installments.ts";
 import type { QuantityPromoSettings } from "../src/quantity.ts";
 import {
@@ -19,6 +20,7 @@ import {
 	createPostgresRepository,
 } from "../src/repository.ts";
 import type { FreeShippingSettings } from "../src/shipping.ts";
+import type { SizeGuideSettings } from "../src/sizes.ts";
 
 const env = {
 	appId: "123",
@@ -34,6 +36,8 @@ function createMemoryRepository() {
 	const quantityPromos = new Map<string, QuantityPromoSettings>();
 	const countdownBanners = new Map<string, CountdownBannerSettings>();
 	const freeShipping = new Map<string, FreeShippingSettings>();
+	const faqs = new Map<string, FaqSettings>();
+	const sizeGuides = new Map<string, SizeGuideSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -45,7 +49,13 @@ function createMemoryRepository() {
 		saveCountdownBanner: async (id, s) => void countdownBanners.set(id, s),
 		getFreeShipping: async (id) => freeShipping.get(id) ?? null,
 		saveFreeShipping: async (id, s) => void freeShipping.set(id, s),
+		getFaq: async (id) => faqs.get(id) ?? null,
+		saveFaq: async (id, s) => void faqs.set(id, s),
+		getSizeGuide: async (id) => sizeGuides.get(id) ?? null,
+		saveSizeGuide: async (id, s) => void sizeGuides.set(id, s),
 		deleteStore: async (id) => {
+			faqs.delete(id);
+			sizeGuides.delete(id);
 			freeShipping.delete(id);
 			countdownBanners.delete(id);
 			quantityPromos.delete(id);
@@ -458,6 +468,156 @@ describe("configuración de envío gratis", () => {
 	});
 });
 
+describe("configuración de preguntas frecuentes", () => {
+	const valid = {
+		enabled: "on",
+		question0: "¿Hacen cambios?",
+		answer0: "Sí.\r\nEscribinos.",
+		question4: "¿Cómo se lava?",
+		answer4: "Con agua fría.",
+		scope4:
+			"Calzas\r\nTops / Remeras\r\nhttps://x.com/productos/Calza-Luna/?variant=1",
+	};
+	const saveFaq = async (changes: Record<string, string> = {}) => {
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const path = "/config/faq";
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			path,
+		);
+		return {
+			response,
+			published: (await publicConfig()).faq,
+			page: await (await app.request(path, { headers: { cookie } })).text(),
+		};
+	};
+
+	it("publica cada pregunta con sus productos y la muestra al volver", async () => {
+		const { response, published, page } = await saveFaq();
+		expect(response.headers.get("location")).toBe("/config/faq?saved=1");
+		expect(published.questions).toEqual([
+			{
+				question: "¿Hacen cambios?",
+				answer: "Sí.\nEscribinos.",
+				categories: [],
+				productHandles: [],
+			},
+			{
+				question: "¿Cómo se lava?",
+				answer: "Con agua fría.",
+				categories: ["Calzas", "Tops / Remeras"],
+				productHandles: ["calza-luna"],
+			},
+		]);
+		expect(page).toContain("Calzas\nTops / Remeras\n/productos/calza-luna/");
+		// Two questions and three places for more.
+		expect(page).toContain('name="question4"');
+		expect(page).not.toContain('name="question5"');
+	});
+
+	it("no la publica apagada", async () => {
+		const { response, published } = await saveFaq({ enabled: "" });
+		expect(response.status).toBe(303);
+		expect(published).toBeNull();
+	});
+
+	it("escapa el HTML de lo que se escribe", async () => {
+		const { page } = await saveFaq({ answer0: "</textarea><b>hola" });
+		expect(page).not.toContain("</textarea><b>");
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["una pregunta sin respuesta", { answer0: "" }],
+		["una respuesta sin pregunta", { question0: " " }],
+		["una pregunta larga", { question0: "a".repeat(121) }],
+		["una respuesta larga", { answer0: "a".repeat(1001) }],
+		["un link que no es de producto", { scope0: "https://x.com/calzas/" }],
+		[
+			"activarlo sin preguntas",
+			{ question0: "", answer0: "", question4: "", answer4: "", scope4: "" },
+		],
+	])("rechaza %s", async (_, changes) => {
+		const { response, published } = await saveFaq(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect(published).toBeNull();
+	});
+});
+
+describe("configuración de talles", () => {
+	const saveSizes = async (changes: Record<string, string> = {}) => {
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const path = "/config/sizes";
+		const response = await save(
+			cookie,
+			{
+				enabled: "on",
+				title0: "Calzas",
+				cells0: "Talle | Cintura\r\nS | 60 a 66\r\nM | 67,5",
+				note0: "Medí sin apretar.",
+				scope0: "Calzas",
+				...changes,
+			},
+			undefined,
+			path,
+		);
+		return {
+			response,
+			tables: (await publicConfig()).sizeGuide?.tables,
+			page: await (await app.request(path, { headers: { cookie } })).text(),
+		};
+	};
+
+	it("publica la tabla y la muestra igual al volver", async () => {
+		const { response, tables, page } = await saveSizes();
+		expect(response.headers.get("location")).toBe("/config/sizes?saved=1");
+		expect(tables).toEqual([
+			{
+				title: "Calzas",
+				columns: ["Talle", "Cintura"],
+				rows: [
+					["S", "60 a 66"],
+					["M", "67,5"],
+				],
+				note: "Medí sin apretar.",
+				categories: ["Calzas"],
+				productHandles: [],
+			},
+		]);
+		expect(page).toContain("Talle | Cintura\nS | 60 a 66\nM | 67,5");
+	});
+
+	it("acepta una tabla pegada desde una planilla", async () => {
+		const { tables } = await saveSizes({
+			cells0: "\tBusto\tLargo\t\r\nS\t80\t\t\r\n\r\nM\t84\r\n",
+		});
+		expect(tables[0].columns).toEqual(["Talle", "Busto", "Largo"]);
+		expect(tables[0].rows).toEqual([
+			["S", "80", ""],
+			["M", "84", ""],
+		]);
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["una tabla sin medidas", { cells0: "Talle | Cintura" }],
+		["columnas sin separar", { cells0: "Talle Cintura\nS 60" }],
+		["una línea con columnas de más", { cells0: "Talle | A\nS | 1 | 2" }],
+		["demasiadas columnas", { cells0: "a|b|c|d|e|f|g|h|i\nS" }],
+		["una celda larga", { cells0: `Talle | A\nS | ${"1".repeat(41)}` }],
+		["un título sin tabla", { cells0: "" }],
+		["activarlo sin tablas", { title0: "", cells0: "", note0: "", scope0: "" }],
+	])("rechaza %s", async (_, changes) => {
+		const { response, tables } = await saveSizes(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect(tables).toBeUndefined();
+	});
+});
+
 describe("webhooks de privacidad", () => {
 	const send = (
 		app: ReturnType<typeof setup>["app"],
@@ -569,7 +729,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 		await repository.saveFreeShipping(storeId, off);
 		expect(await repository.getFreeShipping(storeId)).toEqual(off);
 
+		const scope = { categories: ["Calzas"], productHandles: ["calza-luna"] };
+		const faq = {
+			enabled: true,
+			questions: [{ question: "¿Cambios?", answer: "Sí.\nSiempre.", ...scope }],
+		};
+		await repository.saveFaq(storeId, { ...faq, enabled: false });
+		await repository.saveFaq(storeId, faq);
+		expect(await repository.getFaq(storeId)).toEqual(faq);
+
+		const sizes = {
+			enabled: true,
+			tables: [
+				{
+					title: "Calzas",
+					columns: ["Talle", "Cintura"],
+					rows: [["S", "60"]],
+					note: "",
+					...scope,
+				},
+			],
+		};
+		await repository.saveSizeGuide(storeId, { enabled: false, tables: [] });
+		await repository.saveSizeGuide(storeId, sizes);
+		expect(await repository.getSizeGuide(storeId)).toEqual(sizes);
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getFaq(storeId)).toBeNull();
+		expect(await repository.getSizeGuide(storeId)).toBeNull();
 		expect(await repository.getFreeShipping(storeId)).toBeNull();
 		expect(await repository.getCountdownBanner(storeId)).toBeNull();
 		expect(await repository.getQuantityPromo(storeId)).toBeNull();

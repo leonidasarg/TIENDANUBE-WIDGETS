@@ -43,10 +43,35 @@ export type FreeShippingConfig = {
 	placement: BannerPlacement;
 };
 
+/** Products an item is for. With both lists empty, it is for every product. */
+export type ProductScope = {
+	/** Names, as the store wrote them. */
+	categories: string[];
+	productHandles: string[];
+};
+
+export type FaqConfig = {
+	questions: (ProductScope & { question: string; answer: string })[];
+};
+
+export type SizeTable = ProductScope & {
+	/** Such as "Calzas". Can be empty. */
+	title: string;
+	columns: string[];
+	/** Each row has as many cells as there are columns. */
+	rows: string[][];
+	/** How to measure. Can be empty. */
+	note: string;
+};
+
+export type SizeGuideConfig = { tables: SizeTable[] };
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
 	quantityPromo: QuantityPromoConfig | null;
 	countdownBanner: CountdownBannerConfig | null;
 	freeShipping: FreeShippingConfig | null;
+	faq: FaqConfig | null;
+	sizeGuide: SizeGuideConfig | null;
 };

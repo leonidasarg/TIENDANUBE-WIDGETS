@@ -15,13 +15,16 @@ import {
 } from "./countdown.ts";
 import { encrypt, isValidWebhookSignature } from "./crypto.ts";
 import type { Env } from "./env.ts";
+import { DEFAULT_FAQ, faqForm, parseFaqForm, readFaqForm } from "./faq.ts";
 import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
 import {
 	CountdownBannerPage,
+	FaqPage,
 	FreeShippingPage,
 	InstallmentsPage,
 	MessagePage,
 	QuantityPromoPage,
+	SizeGuidePage,
 } from "./pages.tsx";
 import {
 	DEFAULT_QUANTITY_PROMO,
@@ -36,6 +39,12 @@ import {
 	parseFreeShippingForm,
 	readFreeShippingForm,
 } from "./shipping.ts";
+import {
+	DEFAULT_SIZE_GUIDE,
+	parseSizeGuideForm,
+	readSizeGuideForm,
+	sizeGuideForm,
+} from "./sizes.ts";
 import { authorizeUrl, exchangeCode } from "./tiendanube.ts";
 
 const STATE_COOKIE = "oauth_state";
@@ -70,13 +79,21 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 
 	app.get("/widget/config/:storeId{[0-9]{1,18}}", cors(), async (c) => {
 		const storeId = c.req.param("storeId");
-		const [installments, quantityPromo, countdownBanner, freeShipping] =
-			await Promise.all([
-				repository.getInstallments(storeId),
-				repository.getQuantityPromo(storeId),
-				repository.getCountdownBanner(storeId),
-				repository.getFreeShipping(storeId),
-			]);
+		const [
+			installments,
+			quantityPromo,
+			countdownBanner,
+			freeShipping,
+			faq,
+			sizeGuide,
+		] = await Promise.all([
+			repository.getInstallments(storeId),
+			repository.getQuantityPromo(storeId),
+			repository.getCountdownBanner(storeId),
+			repository.getFreeShipping(storeId),
+			repository.getFaq(storeId),
+			repository.getSizeGuide(storeId),
+		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
 				? { count: installments.count, minPrice: installments.minPrice }
@@ -105,6 +122,8 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 							placement: freeShipping.placement,
 						}
 					: null,
+			faq: faq?.enabled ? { questions: faq.questions } : null,
+			sizeGuide: sizeGuide?.enabled ? { tables: sizeGuide.tables } : null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
@@ -346,6 +365,54 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveFreeShipping(storeId, result.settings);
 		return c.redirect("/config/shipping?saved=1", 303);
+	});
+
+	admin.get("/config/faq", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getFaq(storeId);
+		return c.html(
+			<FaqPage
+				form={faqForm(settings ?? DEFAULT_FAQ)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/faq", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readFaqForm(await c.req.parseBody());
+		const result = parseFaqForm(form);
+		if ("error" in result) {
+			return c.html(<FaqPage form={form} error={result.error} />, 400);
+		}
+		await repository.saveFaq(storeId, result.settings);
+		return c.redirect("/config/faq?saved=1", 303);
+	});
+
+	admin.get("/config/sizes", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getSizeGuide(storeId);
+		return c.html(
+			<SizeGuidePage
+				form={sizeGuideForm(settings ?? DEFAULT_SIZE_GUIDE)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/sizes", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readSizeGuideForm(await c.req.parseBody());
+		const result = parseSizeGuideForm(form);
+		if ("error" in result) {
+			return c.html(<SizeGuidePage form={form} error={result.error} />, 400);
+		}
+		await repository.saveSizeGuide(storeId, result.settings);
+		return c.redirect("/config/sizes?saved=1", 303);
 	});
 
 	app.route("/", admin);

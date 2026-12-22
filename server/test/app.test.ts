@@ -1,0 +1,293 @@
+import { createHmac } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../src/app.tsx";
+import { decrypt } from "../src/crypto.ts";
+import type { InstallmentsSettings } from "../src/installments.ts";
+import {
+	type Installation,
+	type Repository,
+	createPostgresRepository,
+} from "../src/repository.ts";
+
+const env = {
+	appId: "123",
+	clientSecret: "test-client-secret",
+	publicUrl: "https://widgets.example",
+	sessionSecret: "s".repeat(32),
+	tokenEncryptionKey: Buffer.alloc(32, 7),
+};
+
+function createMemoryRepository() {
+	const stores = new Map<string, Installation>();
+	const installments = new Map<string, InstallmentsSettings>();
+	const repository: Repository = {
+		saveInstallation: async (i) => void stores.set(i.storeId, i),
+		hasInstallation: async (id) => stores.has(id),
+		getInstallments: async (id) => installments.get(id) ?? null,
+		saveInstallments: async (id, s) => void installments.set(id, s),
+		deleteStore: async (id) => {
+			stores.delete(id);
+			installments.delete(id);
+		},
+	};
+	return { repository, stores };
+}
+
+const cookieOf = (response: Response) =>
+	response.headers
+		.getSetCookie()
+		.map((cookie) => cookie.split(";")[0])
+		.join("; ");
+
+const tokenResponse = (body: unknown, status = 200) =>
+	vi.fn(async () => Response.json(body, { status }));
+
+function setup(
+	fetchFn = tokenResponse({
+		access_token: "secret-token",
+		scope: "read_products,write_scripts",
+		user_id: "789",
+	}),
+) {
+	const { repository, stores } = createMemoryRepository();
+	const app = createApp({
+		env,
+		repository,
+		fetchFn: fetchFn as unknown as typeof fetch,
+	});
+
+	const login = async () => {
+		const start = await app.request("/auth/start");
+		const location = new URL(start.headers.get("location") ?? "");
+		const callback = await app.request(
+			`/auth/callback?code=abc&state=${location.searchParams.get("state")}`,
+			{ headers: { cookie: cookieOf(start) } },
+		);
+		return { location, callback, cookie: cookieOf(callback) };
+	};
+
+	const save = (
+		cookie: string,
+		form: Record<string, string>,
+		origin?: string,
+	) =>
+		app.request("/config", {
+			method: "POST",
+			headers: {
+				cookie,
+				origin: origin ?? env.publicUrl,
+				"content-type": "application/x-www-form-urlencoded",
+			},
+			body: new URLSearchParams(form).toString(),
+		});
+
+	const publicConfig = async (storeId = "789") =>
+		(await app.request(`/widget/config/${storeId}`)).json();
+
+	return { app, stores, fetchFn, login, save, publicConfig };
+}
+
+beforeEach(() => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("login con Tiendanube", () => {
+	it("completa el flujo y guarda el token cifrado", async () => {
+		const { login, stores, fetchFn } = setup();
+		const { location, callback } = await login();
+
+		expect(location.origin + location.pathname).toBe(
+			"https://www.tiendanube.com/apps/123/authorize",
+		);
+		expect(callback.headers.get("location")).toBe("/config");
+		const [, request] = fetchFn.mock.calls[0] as unknown as [
+			string,
+			RequestInit,
+		];
+		expect(JSON.parse(String(request.body))).toEqual({
+			client_id: "123",
+			client_secret: "test-client-secret",
+			grant_type: "authorization_code",
+			code: "abc",
+		});
+
+		const stored = stores.get("789")?.accessTokenEncrypted ?? "";
+		expect(stored).not.toContain("secret-token");
+		expect(decrypt(stored, env.tokenEncryptionKey)).toBe("secret-token");
+	});
+
+	it("arranca un login propio cuando se instala desde Tiendanube", async () => {
+		const { app, fetchFn } = setup();
+		const response = await app.request("/auth/callback?code=abc");
+		expect(response.headers.get("location")).toBe("/auth/start");
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it("rechaza un state que no coincide", async () => {
+		const { app, fetchFn } = setup();
+		const start = await app.request("/auth/start");
+		const response = await app.request("/auth/callback?code=abc&state=otro", {
+			headers: { cookie: cookieOf(start) },
+		});
+		expect(response.status).toBe(400);
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it("avisa cuando Tiendanube rechaza el código, aun con HTTP 200", async () => {
+		const { login, stores } = setup(tokenResponse({ error: "invalid_grant" }));
+		const { callback } = await login();
+		expect(callback.status).toBe(502);
+		expect(stores.size).toBe(0);
+	});
+});
+
+describe("configuración", () => {
+	it("pide login sin sesión o con una cookie alterada", async () => {
+		const { app, login } = setup();
+		const { cookie } = await login();
+		const forged = cookie.replace("session=789", "session=790");
+		expect(forged).not.toBe(cookie);
+		for (const headers of [{}, { cookie: forged }] as HeadersInit[]) {
+			const response = await app.request("/config", { headers });
+			expect(response.headers.get("location")).toBe("/auth/start");
+		}
+	});
+
+	it("avisa que no guardó si la sesión venció", async () => {
+		const { save, publicConfig } = setup();
+		const response = await save("", { enabled: "on", count: "3" });
+		expect(response.status).toBe(401);
+		expect(await publicConfig()).toEqual({ installments: null });
+	});
+
+	it("no muestra nada en la tienda hasta que se activa", async () => {
+		const { login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		expect(await publicConfig()).toEqual({ installments: null });
+
+		await save(cookie, { count: "3", minPrice: "0" });
+		expect(await publicConfig()).toEqual({ installments: null });
+
+		const saved = await save(cookie, {
+			enabled: "on",
+			count: "3",
+			minPrice: "15000.50",
+		});
+		expect(saved.status).toBe(303);
+		expect(await publicConfig()).toEqual({
+			installments: { count: 3, minPrice: 15000.5 },
+		});
+		expect(await publicConfig("790")).toEqual({ installments: null });
+	});
+
+	it.each<Record<string, string>>([
+		{ count: "1" },
+		{ count: "25" },
+		{ count: "2.5" },
+		{ count: "" },
+		{ count: "3", minPrice: "-1" },
+		{ count: "3", minPrice: "abc" },
+	])("rechaza valores inválidos: %o", async (form) => {
+		const { login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const response = await save(cookie, { enabled: "on", ...form });
+		expect(response.status).toBe(400);
+		expect(await publicConfig()).toEqual({ installments: null });
+	});
+
+	it("rechaza formularios enviados desde otro sitio", async () => {
+		const { login, save } = setup();
+		const { cookie } = await login();
+		const response = await save(
+			cookie,
+			{ enabled: "on", count: "3" },
+			"https://malicioso.example",
+		);
+		expect(response.status).toBe(403);
+	});
+
+	it("deja leer la configuración pública desde cualquier tienda", async () => {
+		const { app } = setup();
+		const response = await app.request("/widget/config/789", {
+			headers: { origin: "https://tienda.example" },
+		});
+		expect(response.headers.get("access-control-allow-origin")).toBe("*");
+	});
+});
+
+describe("webhooks de privacidad", () => {
+	const send = (
+		app: ReturnType<typeof setup>["app"],
+		path: string,
+		signingSecret: string,
+	) => {
+		const body = JSON.stringify({ store_id: 789 });
+		return app.request(`/webhooks/${path}`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-linkedstore-hmac-sha256": createHmac("sha256", signingSecret)
+					.update(body)
+					.digest("hex"),
+			},
+			body,
+		});
+	};
+
+	it("store/redact borra la tienda y cierra sus sesiones", async () => {
+		const { app, login, stores } = setup();
+		const { cookie } = await login();
+		expect((await send(app, "store-redact", env.clientSecret)).status).toBe(
+			200,
+		);
+		expect(stores.size).toBe(0);
+		const response = await app.request("/config", { headers: { cookie } });
+		expect(response.headers.get("location")).toBe("/auth/start");
+	});
+
+	it.each(["store-redact", "customers-redact", "customers-data-request"])(
+		"%s exige una firma válida",
+		async (path) => {
+			const { app, login, stores } = setup();
+			await login();
+			expect((await send(app, path, "otro-secreto")).status).toBe(401);
+			expect(stores.size).toBe(1);
+			expect((await send(app, path, env.clientSecret)).status).toBe(200);
+		},
+	);
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
+	const repository = process.env.TEST_DATABASE_URL
+		? await createPostgresRepository(process.env.TEST_DATABASE_URL)
+		: undefined;
+	afterAll(() => repository?.close());
+
+	it("guarda, actualiza y borra una tienda", async () => {
+		if (!repository) return;
+		const storeId = "9000000001";
+		const installation = {
+			storeId,
+			accessTokenEncrypted: "x",
+			scope: "write_scripts",
+		};
+		const settings = { enabled: true, count: 3, minPrice: 1500.5 };
+
+		await repository.deleteStore(storeId);
+		await repository.saveInstallation(installation);
+		expect(await repository.getInstallments(storeId)).toBeNull();
+
+		await repository.saveInstallments(storeId, settings);
+		await repository.saveInstallments(storeId, { ...settings, count: 6 });
+		// Reinstalling keeps the settings.
+		await repository.saveInstallation(installation);
+		expect(await repository.getInstallments(storeId)).toEqual({
+			...settings,
+			count: 6,
+		});
+
+		await repository.deleteStore(storeId);
+		expect(await repository.hasInstallation(storeId)).toBe(false);
+		expect(await repository.getInstallments(storeId)).toBeNull();
+	});
+});

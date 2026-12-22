@@ -1,0 +1,215 @@
+import { randomBytes } from "node:crypto";
+import { type Context, Hono } from "hono";
+import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
+import { cors } from "hono/cors";
+import { csrf } from "hono/csrf";
+import { HTTPException } from "hono/http-exception";
+import { secureHeaders } from "hono/secure-headers";
+import type { WidgetConfig } from "../../shared/widget-config.ts";
+import { encrypt, isValidWebhookSignature } from "./crypto.ts";
+import type { Env } from "./env.ts";
+import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
+import { InstallmentsPage, MessagePage } from "./pages.tsx";
+import type { Repository } from "./repository.ts";
+import { authorizeUrl, exchangeCode } from "./tiendanube.ts";
+
+const STATE_COOKIE = "oauth_state";
+const SESSION_COOKIE = "session";
+const STATE_SECONDS = 10 * 60;
+const SESSION_SECONDS = 8 * 60 * 60;
+
+export type AppOptions = {
+	env: Omit<Env, "port" | "databaseUrl">;
+	repository: Repository;
+	fetchFn?: typeof fetch;
+};
+
+export function createApp({ env, repository, fetchFn }: AppOptions) {
+	const app = new Hono();
+	const cookieOptions = {
+		httpOnly: true,
+		sameSite: "Lax",
+		secure: env.publicUrl.startsWith("https:"),
+		path: "/",
+	} as const;
+
+	app.onError((error, c) => {
+		if (error instanceof HTTPException) return error.getResponse();
+		console.error(error);
+		return c.text("Error interno", 500);
+	});
+
+	app.get("/health", (c) => c.text("ok"));
+
+	// --- Storefront: read by the NubeSDK script from the shopper's browser ---
+
+	app.get("/widget/config/:storeId{[0-9]{1,18}}", cors(), async (c) => {
+		const settings = await repository.getInstallments(c.req.param("storeId"));
+		const config: WidgetConfig = {
+			installments: settings?.enabled
+				? { count: settings.count, minPrice: settings.minPrice }
+				: null,
+		};
+		c.header("Cache-Control", "public, max-age=60");
+		return c.json(config);
+	});
+
+	// --- Privacy webhooks required by Tiendanube ---
+
+	const verifiedWebhook = async (c: Context) => {
+		const rawBody = await c.req.text();
+		const signature = c.req.header("x-linkedstore-hmac-sha256");
+		if (!isValidWebhookSignature(rawBody, signature, env.clientSecret)) {
+			return null;
+		}
+		return JSON.parse(rawBody) as { store_id?: unknown };
+	};
+
+	app.post("/webhooks/store-redact", async (c) => {
+		const payload = await verifiedWebhook(c);
+		if (!payload) return c.text("Firma inválida", 401);
+		const storeId = String(payload.store_id ?? "");
+		if (!/^\d+$/.test(storeId)) return c.text("Falta store_id", 400);
+		await repository.deleteStore(storeId);
+		return c.body(null, 200);
+	});
+
+	// The app keeps no customer data, so there is nothing to erase or report.
+	for (const path of ["customers-redact", "customers-data-request"]) {
+		app.post(`/webhooks/${path}`, async (c) => {
+			const payload = await verifiedWebhook(c);
+			return payload ? c.body(null, 200) : c.text("Firma inválida", 401);
+		});
+	}
+
+	// --- Admin: login with Tiendanube and widget settings ---
+
+	const admin = new Hono();
+	admin.use(
+		secureHeaders({
+			contentSecurityPolicy: {
+				defaultSrc: ["'none'"],
+				styleSrc: ["'unsafe-inline'"],
+				formAction: ["'self'"],
+				frameAncestors: ["'none'"],
+				baseUri: ["'none'"],
+			},
+		}),
+	);
+	admin.use(async (c, next) => {
+		await next();
+		c.header("Cache-Control", "no-store");
+	});
+	admin.use(csrf({ origin: env.publicUrl }));
+
+	const sessionStoreId = async (c: Context) => {
+		const value = await getSignedCookie(c, env.sessionSecret, SESSION_COOKIE);
+		if (!value) return null;
+		const [storeId, expiresAt] = value.split(".");
+		if (Number(expiresAt) < Date.now()) return null;
+		return (await repository.hasInstallation(storeId)) ? storeId : null;
+	};
+
+	admin.get("/", (c) => c.redirect("/config"));
+
+	admin.get("/auth/start", async (c) => {
+		const state = randomBytes(24).toString("hex");
+		await setSignedCookie(c, STATE_COOKIE, state, env.sessionSecret, {
+			...cookieOptions,
+			maxAge: STATE_SECONDS,
+		});
+		return c.redirect(authorizeUrl(env.appId, state));
+	});
+
+	admin.get("/auth/callback", async (c) => {
+		const { code, state } = c.req.query();
+		const expected = await getSignedCookie(c, env.sessionSecret, STATE_COOKIE);
+
+		// Installing or opening the app from the Tiendanube admin lands here
+		// without a state. Start our own login, so that nobody can sign a
+		// merchant into another store with a link that carries a foreign code.
+		if (!state && !expected) return c.redirect("/auth/start");
+
+		deleteCookie(c, STATE_COOKIE, cookieOptions);
+		if (!code || !state || state !== expected) {
+			return c.html(
+				<MessagePage
+					title="No pudimos iniciar sesión"
+					message="El inicio de sesión venció o quedó incompleto."
+				/>,
+				400,
+			);
+		}
+
+		let token: Awaited<ReturnType<typeof exchangeCode>>;
+		try {
+			token = await exchangeCode(env, code, fetchFn);
+		} catch (error) {
+			console.error(error);
+			return c.html(
+				<MessagePage
+					title="No pudimos conectar con Tiendanube"
+					message="Tiendanube no aceptó el inicio de sesión. El código dura 5 minutos y sirve una sola vez."
+				/>,
+				502,
+			);
+		}
+
+		await repository.saveInstallation({
+			storeId: token.storeId,
+			accessTokenEncrypted: encrypt(token.accessToken, env.tokenEncryptionKey),
+			scope: token.scope,
+		});
+		await setSignedCookie(
+			c,
+			SESSION_COOKIE,
+			`${token.storeId}.${Date.now() + SESSION_SECONDS * 1000}`,
+			env.sessionSecret,
+			{ ...cookieOptions, maxAge: SESSION_SECONDS },
+		);
+		return c.redirect("/config");
+	});
+
+	admin.get("/config", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getInstallments(storeId);
+		return c.html(
+			<InstallmentsPage
+				settings={settings ?? DEFAULT_INSTALLMENTS}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) {
+			// A page, not a redirect: `form-action` blocks a form from ending up
+			// in Tiendanube.
+			return c.html(
+				<MessagePage
+					title="Tu sesión venció"
+					message="Los cambios no se guardaron. Entrá de nuevo para hacerlos."
+				/>,
+				401,
+			);
+		}
+		const result = parseInstallmentsForm(await c.req.parseBody());
+		if ("error" in result) {
+			const settings = await repository.getInstallments(storeId);
+			return c.html(
+				<InstallmentsPage
+					settings={settings ?? DEFAULT_INSTALLMENTS}
+					error={result.error}
+				/>,
+				400,
+			);
+		}
+		await repository.saveInstallments(storeId, result.settings);
+		return c.redirect("/config?saved=1", 303);
+	});
+
+	app.route("/", admin);
+	return app;
+}

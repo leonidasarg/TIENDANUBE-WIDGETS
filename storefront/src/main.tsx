@@ -1,0 +1,27 @@
+import type { NubeSDK } from "@tiendanube/nube-sdk-types";
+import type { WidgetConfig } from "../../shared/widget-config.ts";
+import { startInstallments } from "./installments/widget.tsx";
+
+/** Replaced at build time, see tsup.config.js. */
+declare const __SERVER_URL__: string;
+
+// NubeSDK runs one script per app, so every widget starts from here.
+export function App(nube: NubeSDK) {
+	const config = fetchConfig(nube.getState().store.id);
+	startInstallments(
+		nube,
+		config.then(({ installments }) => installments),
+	);
+}
+
+async function fetchConfig(storeId: number): Promise<WidgetConfig> {
+	try {
+		const response = await fetch(`${__SERVER_URL__}/widget/config/${storeId}`);
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return await response.json();
+	} catch (error) {
+		// The product page keeps working, only without widgets.
+		console.warn("[widgets] No se pudo leer la configuración", error);
+		return { installments: null };
+	}
+}

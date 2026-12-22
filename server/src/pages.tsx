@@ -4,6 +4,13 @@ import {
 	MAX_COUNT,
 	MIN_COUNT,
 } from "./installments.ts";
+import {
+	MAX_LABEL,
+	MAX_PERCENT,
+	MAX_QUANTITY,
+	MIN_QUANTITY,
+	type QuantityPromoForm,
+} from "./quantity.ts";
 
 const CSS = `
 	:root { color-scheme: light; }
@@ -25,6 +32,18 @@ const CSS = `
 	.ok { background: #e3f5e8; color: #14532d; }
 	.error { background: #fde8e8; color: #7f1d1d; }
 	a { color: #0050c3; }
+	nav { display: flex; gap: 20px; margin-bottom: 28px; }
+	nav a { padding: 6px 0; font-weight: 600; }
+	nav a[aria-current] { color: #1c1f26; text-decoration: none; border-bottom: 3px solid #0050c3; }
+	fieldset { margin: 0 0 16px; padding: 14px 16px 16px; border: 1px solid #dfe2e8; border-radius: 8px; }
+	legend { padding: 0 6px; font-weight: 600; }
+	.tier { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 12px; }
+	.tier label { font-size: 14px; }
+	.tier input { width: 100%; margin: 4px 0 0; font-weight: 400; }
+	input[type=text], textarea { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #8a90a0; border-radius: 8px; }
+	textarea { min-height: 96px; margin-bottom: 20px; }
+	li { margin-bottom: 6px; }
+	@media (max-width: 480px) { .tier { grid-template-columns: 1fr 1fr; } .tier label:last-child { grid-column: 1 / -1; } }
 `;
 
 function Layout({ title, children }: { title: string; children: Child }) {
@@ -43,6 +62,42 @@ function Layout({ title, children }: { title: string; children: Child }) {
 	);
 }
 
+function WidgetNav({ current }: { current: "installments" | "quantity" }) {
+	return (
+		<nav aria-label="Widgets">
+			<a
+				href="/config"
+				aria-current={current === "installments" ? "page" : undefined}
+			>
+				Cuotas
+			</a>
+			<a
+				href="/config/quantity"
+				aria-current={current === "quantity" ? "page" : undefined}
+			>
+				Promos por cantidad
+			</a>
+		</nav>
+	);
+}
+
+function Notices({ saved, error }: { saved: boolean; error?: string }) {
+	return (
+		<>
+			{saved && (
+				<output class="notice ok">
+					Guardado. La tienda lo refleja en un minuto, aproximadamente.
+				</output>
+			)}
+			{error && (
+				<p class="notice error" role="alert">
+					{error}
+				</p>
+			)}
+		</>
+	);
+}
+
 export function InstallmentsPage({
 	settings,
 	saved = false,
@@ -54,6 +109,7 @@ export function InstallmentsPage({
 }) {
 	return (
 		<Layout title="Cuotas sin interés">
+			<WidgetNav current="installments" />
 			<h1>Cuotas sin interés</h1>
 			<p>
 				Muestra el valor de cada cuota al lado del precio, en la página de
@@ -63,16 +119,7 @@ export function InstallmentsPage({
 				Activá primero las cuotas en tu medio de pago. Este widget solo las
 				anuncia: si no están activas, el checkout no las va a ofrecer.
 			</p>
-			{saved && (
-				<output class="notice ok">
-					Guardado. La tienda lo refleja en un minuto, aproximadamente.
-				</output>
-			)}
-			{error && (
-				<p class="notice error" role="alert">
-					{error}
-				</p>
-			)}
+			<Notices saved={saved} error={error} />
 			<form method="post" action="/config">
 				<label class="check">
 					<input type="checkbox" name="enabled" checked={settings.enabled} />
@@ -107,6 +154,118 @@ export function InstallmentsPage({
 					value={settings.minPrice}
 					aria-describedby="min-help"
 				/>
+
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+export function QuantityPromoPage({
+	form,
+	saved = false,
+	error,
+}: {
+	form: QuantityPromoForm;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Promos por cantidad">
+			<WidgetNav current="quantity" />
+			<h1>Promos por cantidad</h1>
+			<p>
+				Muestra en la página de producto cuánto se ahorra llevando 2, 3 o más
+				unidades, con un botón para agregarlas al carrito.
+			</p>
+			<p>
+				El descuento lo hace Tiendanube, este widget lo muestra. Antes de
+				activarlo, creá la promoción en tu administrador:
+			</p>
+			<ol>
+				<li>
+					Entrá a <b>Descuentos &gt; Promociones</b> y creá una automática, sin
+					código.
+				</li>
+				<li>
+					Elegí <b>Descuento progresivo por cantidad</b> y cargá las mismas
+					cantidades y porcentajes que acá.
+				</li>
+				<li>Elegí los mismos productos que acá.</li>
+			</ol>
+			<Notices saved={saved} error={error} />
+			<form method="post" action="/config/quantity">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<p class="help">
+					Para tener menos opciones, dejá vacías la cantidad y el descuento.
+				</p>
+				{form.tiers.map((tier, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the rows are fixed
+					<fieldset key={`tier${index}`}>
+						<legend>Opción {index + 1}</legend>
+						<div class="tier">
+							<label>
+								Unidades
+								<input
+									type="number"
+									name={`quantity${index}`}
+									min={MIN_QUANTITY}
+									max={MAX_QUANTITY}
+									value={tier.quantity}
+								/>
+							</label>
+							<label>
+								Descuento %
+								<input
+									type="number"
+									name={`percent${index}`}
+									min="1"
+									max={MAX_PERCENT}
+									value={tier.percent}
+								/>
+							</label>
+							<label>
+								Etiqueta (opcional)
+								<input
+									type="text"
+									name={`label${index}`}
+									maxlength={MAX_LABEL}
+									value={tier.label}
+								/>
+							</label>
+						</div>
+					</fieldset>
+				))}
+
+				<label for="products">Productos en promoción</label>
+				<p class="help" id="products-help">
+					Pegá el link de cada producto, uno por línea. Si lo dejás vacío, se
+					muestra en todos.
+				</p>
+				<textarea
+					id="products"
+					name="products"
+					aria-describedby="products-help"
+				>
+					{form.products}
+				</textarea>
+
+				<label class="check">
+					<input
+						type="checkbox"
+						name="includeOnSale"
+						checked={form.includeOnSale}
+					/>
+					Mostrar también en productos con precio promocional
+				</label>
+				<p class="help">
+					Marcalo solo si la promoción de Tiendanube los incluye y calcula el
+					descuento sobre el precio promocional.
+				</p>
 
 				<button type="submit">Guardar</button>
 			</form>

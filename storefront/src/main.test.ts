@@ -21,7 +21,7 @@ function setup(
 	page: unknown,
 	installments: unknown = { count: 3, minPrice: 0 },
 ) {
-	const listeners = new Map<string, Listener>();
+	const listeners = new Map<string, Listener[]>();
 	const slots = new Map<string, string>();
 	const state = {
 		store: { id: 789, currency_details },
@@ -29,7 +29,8 @@ function setup(
 	};
 	const nube = {
 		getState: () => state,
-		on: (event: string, listener: Listener) => listeners.set(event, listener),
+		on: (event: string, listener: Listener) =>
+			listeners.set(event, [...(listeners.get(event) ?? []), listener]),
 		render: (slot: string, component: unknown) =>
 			slots.set(slot, JSON.stringify(component)),
 		clearSlot: (slot: string) => slots.delete(slot),
@@ -38,19 +39,23 @@ function setup(
 	vi.stubGlobal("fetch", fetchMock);
 	vi.stubGlobal("self", { __APP_DATA__: { id: "123" } });
 
+	const emit = (event: string, payload: unknown) => {
+		for (const listener of listeners.get(event) ?? []) listener(payload);
+	};
+
 	return {
 		fetchMock,
 		state,
 		start: () => App(nube as unknown as NubeSDK),
 		settle: () => new Promise((resolve) => setTimeout(resolve)),
 		select: (product_id: number, price: string) =>
-			listeners.get("product:variant_selected")?.({
+			emit("product:variant_selected", {
 				...state,
 				eventPayload: { product_id, price },
 			}),
 		navigate: (next: unknown) => {
 			state.location.page = next;
-			listeners.get("location:updated")?.(state);
+			emit("location:updated", state);
 		},
 		shown: () => slots.get("after_product_detail_price"),
 	};

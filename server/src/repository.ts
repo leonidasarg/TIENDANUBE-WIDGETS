@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import type { InstallmentsSettings } from "./installments.ts";
+import type { QuantityPromoSettings } from "./quantity.ts";
 
 export type Installation = {
 	storeId: string;
@@ -14,6 +15,11 @@ export interface Repository {
 	saveInstallments(
 		storeId: string,
 		settings: InstallmentsSettings,
+	): Promise<void>;
+	getQuantityPromo(storeId: string): Promise<QuantityPromoSettings | null>;
+	saveQuantityPromo(
+		storeId: string,
+		settings: QuantityPromoSettings,
 	): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
@@ -37,6 +43,15 @@ const SCHEMA = `
 		enabled boolean not null,
 		count integer not null check (count between 2 and 24),
 		min_price numeric(12, 2) not null check (min_price >= 0),
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.quantity_promos (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		tiers jsonb not null,
+		product_handles jsonb not null,
+		include_on_sale boolean not null,
 		updated_at timestamptz not null default now()
 	);
 `;
@@ -95,6 +110,41 @@ export async function createPostgresRepository(
 					enabled = excluded.enabled,
 					count = excluded.count,
 					min_price = excluded.min_price,
+					updated_at = now()
+			`;
+		},
+
+		async getQuantityPromo(storeId) {
+			const [row] = await sql`
+				select enabled, tiers, product_handles, include_on_sale
+				from widgets.quantity_promos
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				tiers: row.tiers,
+				productHandles: row.product_handles,
+				includeOnSale: row.include_on_sale,
+			};
+		},
+
+		async saveQuantityPromo(
+			storeId,
+			{ enabled, tiers, productHandles, includeOnSale },
+		) {
+			await sql`
+				insert into widgets.quantity_promos
+					(store_id, enabled, tiers, product_handles, include_on_sale)
+				values (
+					${storeId}, ${enabled}, ${sql.json(tiers)},
+					${sql.json(productHandles)}, ${includeOnSale}
+				)
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					tiers = excluded.tiers,
+					product_handles = excluded.product_handles,
+					include_on_sale = excluded.include_on_sale,
 					updated_at = now()
 			`;
 		},

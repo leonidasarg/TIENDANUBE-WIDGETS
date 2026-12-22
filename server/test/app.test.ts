@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.tsx";
 import { decrypt } from "../src/crypto.ts";
 import type { InstallmentsSettings } from "../src/installments.ts";
+import type { QuantityPromoSettings } from "../src/quantity.ts";
 import {
 	type Installation,
 	type Repository,
@@ -20,12 +21,16 @@ const env = {
 function createMemoryRepository() {
 	const stores = new Map<string, Installation>();
 	const installments = new Map<string, InstallmentsSettings>();
+	const quantityPromos = new Map<string, QuantityPromoSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
 		getInstallments: async (id) => installments.get(id) ?? null,
 		saveInstallments: async (id, s) => void installments.set(id, s),
+		getQuantityPromo: async (id) => quantityPromos.get(id) ?? null,
+		saveQuantityPromo: async (id, s) => void quantityPromos.set(id, s),
 		deleteStore: async (id) => {
+			quantityPromos.delete(id);
 			stores.delete(id);
 			installments.delete(id);
 		},
@@ -70,8 +75,9 @@ function setup(
 		cookie: string,
 		form: Record<string, string>,
 		origin?: string,
+		path = "/config",
 	) =>
-		app.request("/config", {
+		app.request(path, {
 			method: "POST",
 			headers: {
 				cookie,
@@ -157,16 +163,16 @@ describe("configuración", () => {
 		const { save, publicConfig } = setup();
 		const response = await save("", { enabled: "on", count: "3" });
 		expect(response.status).toBe(401);
-		expect(await publicConfig()).toEqual({ installments: null });
+		expect(await publicConfig()).toMatchObject({ installments: null });
 	});
 
 	it("no muestra nada en la tienda hasta que se activa", async () => {
 		const { login, save, publicConfig } = setup();
 		const { cookie } = await login();
-		expect(await publicConfig()).toEqual({ installments: null });
+		expect(await publicConfig()).toMatchObject({ installments: null });
 
 		await save(cookie, { count: "3", minPrice: "0" });
-		expect(await publicConfig()).toEqual({ installments: null });
+		expect(await publicConfig()).toMatchObject({ installments: null });
 
 		const saved = await save(cookie, {
 			enabled: "on",
@@ -174,10 +180,10 @@ describe("configuración", () => {
 			minPrice: "15000.50",
 		});
 		expect(saved.status).toBe(303);
-		expect(await publicConfig()).toEqual({
+		expect(await publicConfig()).toMatchObject({
 			installments: { count: 3, minPrice: 15000.5 },
 		});
-		expect(await publicConfig("790")).toEqual({ installments: null });
+		expect(await publicConfig("790")).toMatchObject({ installments: null });
 	});
 
 	it.each<Record<string, string>>([
@@ -192,7 +198,7 @@ describe("configuración", () => {
 		const { cookie } = await login();
 		const response = await save(cookie, { enabled: "on", ...form });
 		expect(response.status).toBe(400);
-		expect(await publicConfig()).toEqual({ installments: null });
+		expect(await publicConfig()).toMatchObject({ installments: null });
 	});
 
 	it("rechaza formularios enviados desde otro sitio", async () => {
@@ -212,6 +218,78 @@ describe("configuración", () => {
 			headers: { origin: "https://tienda.example" },
 		});
 		expect(response.headers.get("access-control-allow-origin")).toBe("*");
+	});
+});
+
+describe("configuración de promos por cantidad", () => {
+	const saveQuantity = async (form: Record<string, string>) => {
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const response = await save(cookie, form, undefined, "/config/quantity");
+		const { quantityPromo } = await publicConfig();
+		return { app, cookie, response, quantityPromo };
+	};
+	const valid = {
+		quantity0: "2",
+		percent0: "10",
+		label0: "Más elegido",
+		quantity1: "3",
+		percent1: "15",
+		label1: "Más conveniente",
+	};
+
+	it("publica las opciones ordenadas y los productos", async () => {
+		const { response, quantityPromo } = await saveQuantity({
+			enabled: "on",
+			quantity0: "3",
+			percent0: "15",
+			label0: "Más conveniente",
+			quantity2: "2",
+			percent2: "10",
+			products:
+				"https://tienda.example/productos/malbec-x6/?variant=1\n/productos/aceite-2-l",
+		});
+		expect(response.headers.get("location")).toBe("/config/quantity?saved=1");
+		expect(quantityPromo).toEqual({
+			tiers: [
+				{ quantity: 2, percent: 10, label: "" },
+				{ quantity: 3, percent: 15, label: "Más conveniente" },
+			],
+			productHandles: ["malbec-x6", "aceite-2-l"],
+			includeOnSale: false,
+		});
+	});
+
+	it("no la publica hasta que se activa", async () => {
+		const { response, quantityPromo } = await saveQuantity(valid);
+		expect(response.status).toBe(303);
+		expect(quantityPromo).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		[
+			"sin opciones",
+			{ quantity0: "", percent0: "", quantity1: "", percent1: "" },
+		],
+		["una sola unidad", { quantity0: "1" }],
+		["sin descuento", { percent0: "" }],
+		["descuento excesivo", { percent1: "91" }],
+		["cantidades repetidas", { quantity1: "2" }],
+		["más unidades sin más descuento", { percent1: "10" }],
+		[
+			"un link que no es de producto",
+			{ products: "https://tienda.example/vinos" },
+		],
+	])("rechaza %s y conserva lo escrito", async (_, changes) => {
+		const { response, quantityPromo } = await saveQuantity({
+			enabled: "on",
+			...valid,
+			label0: "Mi etiqueta",
+			...changes,
+		});
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain("Mi etiqueta");
+		expect(quantityPromo).toBeNull();
 	});
 });
 
@@ -286,7 +364,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			count: 6,
 		});
 
+		const promo = {
+			enabled: true,
+			tiers: [{ quantity: 2, percent: 10, label: "Más elegido" }],
+			productHandles: ["malbec-x6"],
+			includeOnSale: false,
+		};
+		await repository.saveQuantityPromo(storeId, promo);
+		await repository.saveQuantityPromo(storeId, { ...promo, enabled: false });
+		expect(await repository.getQuantityPromo(storeId)).toEqual({
+			...promo,
+			enabled: false,
+		});
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getQuantityPromo(storeId)).toBeNull();
 		expect(await repository.hasInstallation(storeId)).toBe(false);
 		expect(await repository.getInstallments(storeId)).toBeNull();
 	});

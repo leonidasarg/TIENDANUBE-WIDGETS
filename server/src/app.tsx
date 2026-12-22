@@ -9,7 +9,13 @@ import type { WidgetConfig } from "../../shared/widget-config.ts";
 import { encrypt, isValidWebhookSignature } from "./crypto.ts";
 import type { Env } from "./env.ts";
 import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
-import { InstallmentsPage, MessagePage } from "./pages.tsx";
+import { InstallmentsPage, MessagePage, QuantityPromoPage } from "./pages.tsx";
+import {
+	DEFAULT_QUANTITY_PROMO,
+	parseQuantityPromoForm,
+	quantityPromoForm,
+	readQuantityPromoForm,
+} from "./quantity.ts";
 import type { Repository } from "./repository.ts";
 import { authorizeUrl, exchangeCode } from "./tiendanube.ts";
 
@@ -44,10 +50,21 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 	// --- Storefront: read by the NubeSDK script from the shopper's browser ---
 
 	app.get("/widget/config/:storeId{[0-9]{1,18}}", cors(), async (c) => {
-		const settings = await repository.getInstallments(c.req.param("storeId"));
+		const storeId = c.req.param("storeId");
+		const [installments, quantityPromo] = await Promise.all([
+			repository.getInstallments(storeId),
+			repository.getQuantityPromo(storeId),
+		]);
 		const config: WidgetConfig = {
-			installments: settings?.enabled
-				? { count: settings.count, minPrice: settings.minPrice }
+			installments: installments?.enabled
+				? { count: installments.count, minPrice: installments.minPrice }
+				: null,
+			quantityPromo: quantityPromo?.enabled
+				? {
+						tiers: quantityPromo.tiers,
+						productHandles: quantityPromo.productHandles,
+						includeOnSale: quantityPromo.includeOnSale,
+					}
 				: null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
@@ -109,6 +126,17 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		if (Number(expiresAt) < Date.now()) return null;
 		return (await repository.hasInstallation(storeId)) ? storeId : null;
 	};
+
+	// A page, not a redirect: `form-action` blocks a form from ending up in
+	// Tiendanube.
+	const sessionExpired = (c: Context) =>
+		c.html(
+			<MessagePage
+				title="Tu sesión venció"
+				message="Los cambios no se guardaron. Entrá de nuevo para hacerlos."
+			/>,
+			401,
+		);
 
 	admin.get("/", (c) => c.redirect("/config"));
 
@@ -184,17 +212,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 
 	admin.post("/config", async (c) => {
 		const storeId = await sessionStoreId(c);
-		if (!storeId) {
-			// A page, not a redirect: `form-action` blocks a form from ending up
-			// in Tiendanube.
-			return c.html(
-				<MessagePage
-					title="Tu sesión venció"
-					message="Los cambios no se guardaron. Entrá de nuevo para hacerlos."
-				/>,
-				401,
-			);
-		}
+		if (!storeId) return sessionExpired(c);
 		const result = parseInstallmentsForm(await c.req.parseBody());
 		if ("error" in result) {
 			const settings = await repository.getInstallments(storeId);
@@ -208,6 +226,33 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveInstallments(storeId, result.settings);
 		return c.redirect("/config?saved=1", 303);
+	});
+
+	admin.get("/config/quantity", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getQuantityPromo(storeId);
+		return c.html(
+			<QuantityPromoPage
+				form={quantityPromoForm(settings ?? DEFAULT_QUANTITY_PROMO)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/quantity", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readQuantityPromoForm(await c.req.parseBody());
+		const result = parseQuantityPromoForm(form);
+		if ("error" in result) {
+			return c.html(
+				<QuantityPromoPage form={form} error={result.error} />,
+				400,
+			);
+		}
+		await repository.saveQuantityPromo(storeId, result.settings);
+		return c.redirect("/config/quantity?saved=1", 303);
 	});
 
 	app.route("/", admin);

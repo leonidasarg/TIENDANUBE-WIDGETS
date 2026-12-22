@@ -5,8 +5,11 @@ App privada de Tiendanube que agrega widgets a la página de producto con [NubeS
 | Widget | Qué muestra | Dónde |
 | --- | --- | --- |
 | Cuotas sin interés | "3 cuotas sin interés de $6.666,67" | Debajo del precio |
+| Promos por cantidad | "Llevando 2 · 10% OFF", con etiquetas como "Más elegido", y un botón que agrega esa cantidad | Arriba del botón de compra |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
+
+El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiendanube del tipo "Descuento progresivo por cantidad", automática, con las mismas cantidades, porcentajes y productos. Así la app no necesita más permisos.
 
 ## Partes
 

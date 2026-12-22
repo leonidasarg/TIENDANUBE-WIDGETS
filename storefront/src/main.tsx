@@ -1,6 +1,7 @@
 import type { NubeSDK } from "@tiendanube/nube-sdk-types";
 import type { WidgetConfig } from "../../shared/widget-config.ts";
 import { startInstallments } from "./installments/widget.tsx";
+import { startQuantityPromo } from "./quantity/widget.tsx";
 
 /** Replaced at build time, see tsup.config.js. */
 declare const __SERVER_URL__: string;
@@ -12,6 +13,10 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ installments }) => installments),
 	);
+	startQuantityPromo(
+		nube,
+		config.then(({ quantityPromo }) => quantityPromo),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -22,6 +27,6 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 	} catch (error) {
 		// The product page keeps working, only without widgets.
 		console.warn("[widgets] No se pudo leer la configuración", error);
-		return { installments: null };
+		return { installments: null, quantityPromo: null };
 	}
 }

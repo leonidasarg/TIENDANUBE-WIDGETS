@@ -43,7 +43,7 @@ Permisos: **Scripts** y **Productos (solo lectura)**. Cambiarlos después obliga
 
 ## Publicar
 
-1. Servidor: definir las variables de `.env.example`, `npm ci && npm run build`, y arrancar con `npm start`. Las tablas se crean solas, en el esquema `widgets`.
+1. Servidor en Render: crear un Blueprint con este repositorio (lee `render.yaml`) y cargar `TIENDANUBE_CLIENT_SECRET` y `DATABASE_URL`. Con un dominio propio, sumar `PUBLIC_URL`. En otro hosting: definir las variables de `.env.example`, `npm ci && npm run build`, y arrancar con `npm start`. Las tablas se crean solas, en el esquema `widgets`.
 2. Widget: `PUBLIC_URL=https://... npm run build -w storefront` y subir `storefront/dist/main.min.js` como versión del script, con "Usa NubeSDK" activado e instalación automática. La URL del servidor queda dentro del archivo: si cambia, hay que volver a compilarlo y subirlo.
 
 ## Datos y seguridad

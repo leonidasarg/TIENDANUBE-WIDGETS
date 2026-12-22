@@ -1,0 +1,28 @@
+# Render lee este archivo para crear el servidor (Blueprints > New).
+services:
+  - type: web
+    name: tiendanube-widgets
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    # Con NODE_ENV=production, npm no instala las herramientas para compilar.
+    buildCommand: npm ci --include=dev && npm run build -w server
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TIENDANUBE_APP_ID
+        value: "60668"
+      # Render pide estos valores al crear el servicio.
+      - key: TIENDANUBE_CLIENT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      # Render los genera una sola vez.
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true

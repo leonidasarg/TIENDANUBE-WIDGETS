@@ -21,20 +21,28 @@ export function readEnv(source: NodeJS.ProcessEnv): Env {
 		throw new Error("SESSION_SECRET tiene que tener al menos 32 caracteres");
 	}
 
-	const encryptionKey = required("TOKEN_ENCRYPTION_KEY");
-	if (!/^[0-9a-f]{64}$/i.test(encryptionKey)) {
+	const encodedKey = required("TOKEN_ENCRYPTION_KEY");
+	// `openssl rand -hex 32` gives hex. Render generates base64.
+	const tokenEncryptionKey = Buffer.from(
+		encodedKey,
+		/^[0-9a-f]{64}$/i.test(encodedKey) ? "hex" : "base64",
+	);
+	if (tokenEncryptionKey.length !== 32) {
 		throw new Error(
-			"TOKEN_ENCRYPTION_KEY tiene que tener 64 caracteres hexadecimales",
+			"TOKEN_ENCRYPTION_KEY tiene que ser de 32 bytes, en hexadecimal o base64",
 		);
 	}
 
 	return {
 		appId: required("TIENDANUBE_APP_ID"),
 		clientSecret: required("TIENDANUBE_CLIENT_SECRET"),
-		publicUrl: new URL(required("PUBLIC_URL")).origin,
+		publicUrl: new URL(
+			// Render sets RENDER_EXTERNAL_URL. PUBLIC_URL wins with an own domain.
+			source.PUBLIC_URL || source.RENDER_EXTERNAL_URL || required("PUBLIC_URL"),
+		).origin,
 		port: Number(source.PORT ?? 3000),
 		databaseUrl: required("DATABASE_URL"),
 		sessionSecret,
-		tokenEncryptionKey: Buffer.from(encryptionKey, "hex"),
+		tokenEncryptionKey,
 	};
 }

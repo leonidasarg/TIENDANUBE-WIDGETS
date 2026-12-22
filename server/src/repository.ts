@@ -41,11 +41,18 @@ const SCHEMA = `
 	);
 `;
 
+const isLocal = (databaseUrl: string) =>
+	["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname);
+
 export async function createPostgresRepository(
 	databaseUrl: string,
 ): Promise<Repository & { close(): Promise<void> }> {
 	// `prepare: false` keeps it working behind transaction poolers.
-	const sql = postgres(databaseUrl, { prepare: false, onnotice: () => {} });
+	const sql = postgres(databaseUrl, {
+		prepare: false,
+		ssl: isLocal(databaseUrl) ? false : "require",
+		onnotice: () => {},
+	});
 	await sql.unsafe(SCHEMA);
 
 	return {

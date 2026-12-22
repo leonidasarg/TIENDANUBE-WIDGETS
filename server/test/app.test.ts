@@ -29,6 +29,7 @@ import {
 import type { FreeShippingSettings } from "../src/shipping.ts";
 import type { SizeGuideSettings } from "../src/sizes.ts";
 import type { VideoSliderSettings } from "../src/videos.ts";
+import type { PrizeWheelSettings } from "../src/wheel.ts";
 
 const env = {
 	appId: "123",
@@ -50,6 +51,7 @@ function createMemoryRepository() {
 	const sizeGuides = new Map<string, SizeGuideSettings>();
 	const couponPopups = new Map<string, CouponPopupSettings>();
 	const videoSliders = new Map<string, VideoSliderSettings>();
+	const prizeWheels = new Map<string, PrizeWheelSettings>();
 	const reviewSettings = new Map<string, ReviewSettings>();
 	const reviews = new Map<string, MemoryReview>();
 	const reviewsOf = (storeId: string) =>
@@ -73,6 +75,8 @@ function createMemoryRepository() {
 		saveCouponPopup: async (id, s) => void couponPopups.set(id, s),
 		getVideoSlider: async (id) => videoSliders.get(id) ?? null,
 		saveVideoSlider: async (id, s) => void videoSliders.set(id, s),
+		getPrizeWheel: async (id) => prizeWheels.get(id) ?? null,
+		savePrizeWheel: async (id, s) => void prizeWheels.set(id, s),
 		getReviewSettings: async (id) => reviewSettings.get(id) ?? null,
 		saveReviewSettings: async (id, s) => void reviewSettings.set(id, s),
 		addReview: async (storeId, review) => {
@@ -142,6 +146,7 @@ function createMemoryRepository() {
 			}
 		},
 		deleteStore: async (id) => {
+			prizeWheels.delete(id);
 			reviewSettings.delete(id);
 			for (const r of reviewsOf(id)) reviews.delete(r.id);
 			videoSliders.delete(id);
@@ -569,6 +574,129 @@ describe("configuración del popup", () => {
 		expect(response.status).toBe(400);
 		expect(await response.text()).toContain('role="alert"');
 		expect(await published()).toBeNull();
+	});
+});
+
+describe("configuración de la ruleta", () => {
+	afterEach(() => vi.useRealTimers());
+
+	const valid = {
+		enabled: "on",
+		title: "Girá y ganá",
+		message: "",
+		label0: "10% OFF",
+		coupon0: "RULETA10",
+		condition0: "Solo en vinos tintos",
+		slices0: "3",
+		label2: "Envío gratis",
+		coupon2: "RULETAENVIO",
+		slices2: "1",
+		emptySlices: "2",
+		endsAt: "2027-01-10T23:59",
+		delaySeconds: "0",
+	};
+	const saveWheel = async (changes: Record<string, string> = {}) => {
+		vi.useFakeTimers({ now: new Date("2027-01-01T12:00:00Z") });
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const page = async (path: string) =>
+			(await app.request(path, { headers: { cookie } })).text();
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			"/config/wheel",
+		);
+		return {
+			response,
+			page,
+			publicConfig,
+			savePopup: () =>
+				save(
+					cookie,
+					{
+						enabled: "on",
+						title: "Un cupón",
+						coupon: "HOLA10",
+						delaySeconds: "5",
+					},
+					undefined,
+					"/config/popup",
+				),
+		};
+	};
+
+	it("publica los premios cargados hasta la fecha de fin", async () => {
+		const { response, publicConfig, page } = await saveWheel();
+		expect(response.headers.get("location")).toBe("/config/wheel?saved=1");
+		expect((await publicConfig()).prizeWheel).toEqual({
+			title: "Girá y ganá",
+			message: "",
+			prizes: [
+				{
+					label: "10% OFF",
+					coupon: "RULETA10",
+					condition: "Solo en vinos tintos",
+					slices: 3,
+				},
+				{
+					label: "Envío gratis",
+					coupon: "RULETAENVIO",
+					condition: "",
+					slices: 1,
+				},
+			],
+			emptySlices: 2,
+			endsAt: "2027-01-11T02:59:00.000Z",
+			delaySeconds: 0,
+		});
+		const html = await page("/config/wheel");
+		expect(html).toContain("10% OFF: 3 de cada 6 giros");
+		expect(html).toContain("Sin premio: 2 de cada 6 giros");
+		vi.setSystemTime(new Date("2027-01-11T02:59:00Z"));
+		expect((await publicConfig()).prizeWheel).toBeNull();
+	});
+
+	it("reemplaza al popup mientras está encendida", async () => {
+		const { savePopup, publicConfig, page } = await saveWheel();
+		await savePopup();
+		expect((await publicConfig()).couponPopup).toBeNull();
+		expect(await page("/config/popup")).toContain("está encendida");
+		vi.setSystemTime(new Date("2027-01-11T02:59:00Z"));
+		expect((await publicConfig()).couponPopup).not.toBeNull();
+		expect(await page("/config/popup")).not.toContain("está encendida");
+	});
+
+	it("se puede guardar apagada y sin cupones, pero no se publica", async () => {
+		const { response, publicConfig } = await saveWheel({
+			enabled: "",
+			coupon0: "",
+			coupon2: "",
+		});
+		expect(response.status).toBe(303);
+		expect((await publicConfig()).prizeWheel).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["un título vacío", { title: "" }],
+		["un premio sin nombre", { label0: "" }],
+		["un nombre que no entra en la porción", { label0: "a".repeat(15) }],
+		["activarla con un premio sin cupón", { coupon0: "" }],
+		["un cupón con espacios", { coupon0: "RULETA 10" }],
+		["el mismo cupón en dos premios", { coupon2: "ruleta10" }],
+		["un premio sin porciones", { slices0: "0" }],
+		["porciones con decimales", { slices0: "1.5" }],
+		["menos de 4 porciones", { slices0: "1", emptySlices: "0" }],
+		["más de 12 porciones", { emptySlices: "9" }],
+		["porciones sin premio vacías", { emptySlices: "" }],
+		["condiciones largas", { condition0: "a".repeat(91) }],
+		["una fecha que ya pasó", { endsAt: "2027-01-01T09:00" }],
+		["una espera larga", { delaySeconds: "61" }],
+	])("rechaza %s", async (_, changes) => {
+		const { response, publicConfig } = await saveWheel(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect((await publicConfig()).prizeWheel).toBeNull();
 	});
 });
 
@@ -1242,6 +1370,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 		} satisfies VideoSliderSettings;
 		await repository.saveVideoSlider(storeId, slider);
 		await repository.saveVideoSlider(storeId, { ...slider, title: "Videos" });
+
+		const wheel = {
+			enabled: true,
+			title: "Girá y ganá",
+			message: "",
+			prizes: [
+				{ label: "10% OFF", coupon: "RULETA10", condition: "", slices: 4 },
+			],
+			emptySlices: 2,
+			endsAt: "2027-01-11T02:59:00.000Z",
+			delaySeconds: 5,
+		};
+		await repository.savePrizeWheel(storeId, { ...wheel, endsAt: null });
+		await repository.savePrizeWheel(storeId, wheel);
+		expect(await repository.getPrizeWheel(storeId)).toEqual(wheel);
 		expect(await repository.getVideoSlider(storeId)).toEqual({
 			...slider,
 			title: "Videos",
@@ -1307,6 +1450,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 		expect((await repository.getProductReviews(storeId, "55")).count).toBe(0);
 
 		await repository.deleteStore(storeId);
+		expect(await repository.getPrizeWheel(storeId)).toBeNull();
 		expect(await repository.getPendingReviews(storeId)).toEqual([]);
 		expect(await repository.getReviewSettings(storeId)).toBeNull();
 		expect(await repository.getVideoSlider(storeId)).toBeNull();

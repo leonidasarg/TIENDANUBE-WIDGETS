@@ -37,6 +37,19 @@ import {
 	MAX_VIDEO_TITLE,
 	type VideoSliderForm,
 } from "./videos.ts";
+import {
+	MAX_CONDITION,
+	MAX_PRIZE_LABEL,
+	MAX_SLICES,
+	MAX_WHEEL_COUPON,
+	MAX_WHEEL_DELAY,
+	MAX_WHEEL_MESSAGE,
+	MAX_WHEEL_TITLE,
+	MIN_SLICES,
+	type PrizeWheelForm,
+	type PrizeWheelSettings,
+	totalSlices,
+} from "./wheel.ts";
 
 const CSS = `
 	:root { color-scheme: light; }
@@ -75,6 +88,10 @@ const CSS = `
 	.item textarea { margin: 4px 0 0; }
 	.item input { margin-top: 4px; font-weight: 400; }
 	.item .help { margin-top: 0; }
+	.prize { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: end; }
+	.item input[type=number] { margin-bottom: 0; }
+	.odds { margin-bottom: 4px; font-size: 14px; }
+	.odds-list { margin: 0 0 20px; padding-left: 20px; font-size: 14px; }
 	.short { min-height: 60px; }
 	.cells { min-height: 150px; font: 14px/1.6 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
 	li { margin-bottom: 6px; }
@@ -120,6 +137,7 @@ const WIDGETS = [
 	{ id: "popup", href: "/config/popup", name: "Popup" },
 	{ id: "videos", href: "/config/videos", name: "Videos" },
 	{ id: "reviews", href: "/config/reviews", name: "Reseñas" },
+	{ id: "wheel", href: "/config/wheel", name: "Ruleta" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -702,12 +720,15 @@ export function SizeGuidePage({
 export function CouponPopupPage({
 	form,
 	ended = false,
+	replaced = false,
 	saved = false,
 	error,
 }: {
 	form: CouponPopupForm;
 	/** The popup is on, but its date has passed. */
 	ended?: boolean;
+	/** The popup is on, but the prize wheel is too. */
+	replaced?: boolean;
 	saved?: boolean;
 	error?: string;
 }) {
@@ -728,6 +749,12 @@ export function CouponPopupPage({
 				<p class="notice error">
 					La fecha de fin ya pasó, así que el popup no se muestra. Cargá otra
 					fecha para volver a mostrarlo.
+				</p>
+			)}
+			{replaced && (
+				<p class="notice error">
+					La <a href="/config/wheel">ruleta de premios</a> está encendida, así
+					que el popup no aparece. Apagala para volver a mostrarlo.
 				</p>
 			)}
 			<form method="post" action="/config/popup">
@@ -1111,6 +1138,227 @@ export function ReviewsPage({
 				</nav>
 			)}
 		</Layout>
+	);
+}
+
+export function PrizeWheelPage({
+	form,
+	odds,
+	ended = false,
+	saved = false,
+	error,
+}: {
+	form: PrizeWheelForm;
+	/** What is saved, to say how often each prize comes out. */
+	odds?: Pick<PrizeWheelSettings, "prizes" | "emptySlices">;
+	/** The wheel is on, but its date has passed. */
+	ended?: boolean;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Ruleta de premios">
+			<WidgetNav current="wheel" />
+			<h1>Ruleta de premios</h1>
+			<p>
+				Una ventana con una ruleta. El cliente la gira y se lleva el cupón que
+				le toca, sin dejar su email. Se abre una vez por visita, nunca mientras
+				está pagando, y cada cliente puede girarla una vez cada 30 días.
+			</p>
+			<p>
+				Los premios son cupones que creás antes en tu administrador, en{" "}
+				<b>Descuentos &gt; Cupones</b>. Ahí elegís:
+			</p>
+			<ul>
+				<li>Cuánto descuenta: un porcentaje, un monto fijo o el envío.</li>
+				<li>
+					Dónde vale: toda la tienda, algunas categorías o algunos productos.
+				</li>
+				<li>
+					Cuántas veces se usa. Conviene limitarlo a una por cliente, porque los
+					códigos se pueden compartir.
+				</li>
+			</ul>
+			<p>
+				La ruleta muestra los cupones, pero no los crea ni revisa que existan.
+				Mientras está encendida, el popup con cupón no aparece.
+			</p>
+			<Notices saved={saved} error={error} />
+			{ended && (
+				<p class="notice error">
+					La fecha de fin ya pasó, así que la ruleta no se muestra. Cargá otra
+					fecha para volver a mostrarla.
+				</p>
+			)}
+			<form method="post" action="/config/wheel">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<label for="title">Título</label>
+				<p class="help" id="title-help">
+					Hasta {MAX_WHEEL_TITLE} caracteres.
+				</p>
+				<input
+					id="title"
+					class="field"
+					type="text"
+					name="title"
+					maxlength={MAX_WHEEL_TITLE}
+					required
+					value={form.title}
+					aria-describedby="title-help"
+				/>
+
+				<label for="message">Texto (opcional)</label>
+				<p class="help" id="message-help">
+					Hasta {MAX_WHEEL_MESSAGE} caracteres.
+				</p>
+				<input
+					id="message"
+					class="field"
+					type="text"
+					name="message"
+					maxlength={MAX_WHEEL_MESSAGE}
+					value={form.message}
+					aria-describedby="message-help"
+				/>
+
+				<h2>Premios</h2>
+				<p class="help">
+					Todas las porciones son iguales y tienen la misma chance. Para que un
+					premio salga más seguido, dale más porciones. En total van entre{" "}
+					{MIN_SLICES} y {MAX_SLICES}. Dejá vacíos los premios que no uses.
+				</p>
+				{form.prizes.map((prize, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the rows are fixed
+					<fieldset class="item" key={`prize${index}`}>
+						<legend>Premio {index + 1}</legend>
+						<div class="prize">
+							<label>
+								Nombre, como "10% OFF"
+								<input
+									type="text"
+									name={`label${index}`}
+									maxlength={MAX_PRIZE_LABEL}
+									value={prize.label}
+								/>
+							</label>
+							<label>
+								Porciones
+								<input
+									type="number"
+									name={`slices${index}`}
+									min="1"
+									max={MAX_SLICES}
+									value={prize.slices}
+								/>
+							</label>
+						</div>
+						<label>
+							Código de cupón
+							<input
+								type="text"
+								name={`coupon${index}`}
+								maxlength={MAX_WHEEL_COUPON}
+								autocomplete="off"
+								value={prize.coupon}
+							/>
+						</label>
+						<label>
+							Dónde vale y condiciones (opcional)
+							<input
+								type="text"
+								name={`condition${index}`}
+								maxlength={MAX_CONDITION}
+								placeholder="Solo en vinos tintos, desde $30.000"
+								value={prize.condition}
+							/>
+						</label>
+					</fieldset>
+				))}
+				<p class="help">
+					Si el cupón es para algunas categorías o productos, aclaralo en las
+					condiciones: Tiendanube lo acepta solo si todo el carrito está
+					incluido.
+				</p>
+
+				<label for="emptySlices">Porciones sin premio</label>
+				<p class="help" id="empty-help">
+					Dicen "Sin premio". Con 0, todos ganan algo.
+				</p>
+				<input
+					id="emptySlices"
+					type="number"
+					name="emptySlices"
+					min="0"
+					max={MAX_SLICES - 1}
+					required
+					value={form.emptySlices}
+					aria-describedby="empty-help"
+				/>
+
+				{odds && <WheelOdds {...odds} />}
+
+				<label for="endsAt">Fecha y hora de fin (opcional)</label>
+				<p class="help" id="ends-help">
+					Hora de Argentina, la misma que tienen los cupones. Desde ese momento
+					la ruleta deja de aparecer. Si la dejás vacía, aparece hasta que la
+					apagues.
+				</p>
+				<input
+					id="endsAt"
+					class="field"
+					type="datetime-local"
+					name="endsAt"
+					value={form.endsAt}
+					aria-describedby="ends-help"
+				/>
+
+				<label for="delaySeconds">Segundos de espera</label>
+				<p class="help" id="delay-help">
+					Cuánto tarda en aparecer desde que se abre la página, de 0 a{" "}
+					{MAX_WHEEL_DELAY}.
+				</p>
+				<input
+					id="delaySeconds"
+					type="number"
+					name="delaySeconds"
+					min="0"
+					max={MAX_WHEEL_DELAY}
+					step="1"
+					required
+					value={form.delaySeconds}
+					aria-describedby="delay-help"
+				/>
+
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+function WheelOdds({
+	prizes,
+	emptySlices,
+}: Pick<PrizeWheelSettings, "prizes" | "emptySlices">) {
+	const total = totalSlices({ prizes, emptySlices });
+	const rows = prizes.map(({ label, slices }) => ({ label, slices }));
+	if (emptySlices > 0) rows.push({ label: "Sin premio", slices: emptySlices });
+	return (
+		<>
+			<p class="odds">
+				<b>Con lo último que guardaste, sale:</b>
+			</p>
+			<ul class="odds-list">
+				{rows.map(({ label, slices }) => (
+					<li key={label}>
+						{label}: {slices} de cada {total} giros
+					</li>
+				))}
+			</ul>
+		</>
 	);
 }
 

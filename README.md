@@ -13,6 +13,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
 | Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo | Página de inicio, arriba o abajo de las secciones |
 | Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o del pie si no hay |
+| Ruleta de premios | Una ruleta que el cliente gira para llevarse uno de los cupones cargados, sin dejar su email | Ventana sobre cualquier página, menos el checkout |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
 
@@ -29,6 +30,8 @@ El popup recuerda en el navegador que ya se mostró, por 4 horas desde la últim
 El slider de videos usa los componentes `Carousel` y `Video` de NubeSDK. Carga los reproductores recién cuando el cliente llega al slider, y solo los de los videos a la vista: al pasar de video, el anterior se detiene. Los videos se cargan por link, porque la app no guarda archivos. Instagram, TikTok y Vimeo no tienen reproductor en NubeSDK. Ipanema ya trae una sección "Video": para mostrar uno solo, alcanza con esa.
 
 Las reseñas llegan por un formulario abierto a cualquiera, así que ninguna se publica sin aprobación en `/config/reviews`. Además se acepta una por producto y email, 5 por hora desde la misma dirección IP, sin links, y hasta 200 sin revisar por tienda. La app no comprueba la compra: eso necesita permiso para leer pedidos y reinstalar la app.
+
+La ruleta entrega cupones que la tienda ya creó en Tiendanube. El porcentaje, los productos o categorías y el límite de usos se eligen ahí; la app no sabe si el código existe. Todas las porciones miden lo mismo y tienen la misma chance: un premio sale más seguido si ocupa más porciones, así que lo que se ve es la probabilidad real. Se abre una vez por visita, como el popup, y se gira una vez cada 30 días por navegador. Quien borra los datos del navegador puede girar otra vez, y los códigos viajan en la configuración pública, así que conviene limitar los usos de cada cupón. Mientras la ruleta está encendida, el popup no aparece.
 
 ## Partes
 

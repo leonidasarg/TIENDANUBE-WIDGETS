@@ -10,6 +10,7 @@ import { startReviews } from "./reviews/widget.tsx";
 import { startFreeShipping } from "./shipping/widget.tsx";
 import { startSizeGuide } from "./sizes/widget.tsx";
 import { startVideoSlider } from "./videos/widget.tsx";
+import { startPrizeWheel } from "./wheel/widget.tsx";
 
 /** Replaced at build time, see tsup.config.js. */
 declare const __SERVER_URL__: string;
@@ -57,6 +58,10 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ videoSlider }) => videoSlider),
 	);
+	startPrizeWheel(
+		nube,
+		config.then(({ prizeWheel }) => prizeWheel),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -77,6 +82,7 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 			couponPopup: null,
 			videoSlider: null,
 			reviews: null,
+			prizeWheel: null,
 		};
 	}
 }

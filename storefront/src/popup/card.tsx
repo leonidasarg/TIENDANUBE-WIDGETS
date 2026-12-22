@@ -2,13 +2,13 @@ import { Button, Column, Icon, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
 
 // The colors of the store's main button, so the popup belongs to any theme.
-const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
-const BACKGROUND = `${theme.color.main.background}`;
-const TEXT = `${theme.color.main.foreground}`;
+export const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
+export const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
+export const BACKGROUND = `${theme.color.main.background}`;
+export const TEXT = `${theme.color.main.foreground}`;
 
 // NubeSDK adds the dialog around it, with a transparent backdrop.
-const Card = styled(Column)`
+export const Card = styled(Column)`
 	position: relative;
 	box-sizing: border-box;
 	width: min(400px, calc(100vw - 32px));
@@ -26,7 +26,7 @@ const Card = styled(Column)`
 	text-align: center;
 `;
 
-const CloseButton = styled(Button)`
+export const CloseButton = styled(Button)`
 	position: absolute;
 	top: 4px;
 	right: 4px;
@@ -46,7 +46,7 @@ const CloseButton = styled(Button)`
 	&:focus-visible { outline: 3px solid ${PRIMARY}; outline-offset: -3px; }
 `;
 
-const Title = styled(Text)`
+export const Title = styled(Text)`
 	margin: 0;
 	max-width: 100%;
 	font-size: 24px;
@@ -57,7 +57,7 @@ const Title = styled(Text)`
 	color: ${TEXT};
 `;
 
-const Message = styled(Text)`
+export const Message = styled(Text)`
 	margin: 0;
 	max-width: 100%;
 	font-size: 16px;
@@ -101,14 +101,15 @@ const Code = styled(Text)`
 	& button:focus-visible { outline: 3px solid ${PRIMARY}; }
 `;
 
-const End = styled(Text)`
+export const End = styled(Text)`
 	margin: 0;
 	font-size: 14px;
 	line-height: 1.3;
+	text-wrap: balance;
 	color: ${TEXT};
 `;
 
-const ContinueButton = styled(Button)`
+export const MainButton = styled(Button)`
 	box-sizing: border-box;
 	width: 100%;
 	height: auto;
@@ -124,7 +125,16 @@ const ContinueButton = styled(Button)`
 	color: ${ON_PRIMARY};
 	cursor: pointer;
 	&:focus-visible { outline: 3px solid ${PRIMARY}; outline-offset: 2px; }
+	&:disabled { opacity: 0.7; cursor: default; }
 `;
+
+export const CloseIcon = () => <Icon name="close" size="20px" color={TEXT} />;
+
+export const CouponCode = ({ children }: { children: string }) => (
+	<Coupon>
+		<Code showCopyButton>{children}</Code>
+	</Coupon>
+);
 
 export function PopupCard({
 	title,
@@ -142,15 +152,13 @@ export function PopupCard({
 	return (
 		<Card>
 			<CloseButton ariaLabel="Cerrar" onClick={onClose}>
-				<Icon name="close" size="20px" color={TEXT} />
+				<CloseIcon />
 			</CloseButton>
 			<Title heading={2}>{title}</Title>
 			{message ? <Message>{message}</Message> : <></>}
-			<Coupon>
-				<Code showCopyButton>{coupon}</Code>
-			</Coupon>
+			<CouponCode>{coupon}</CouponCode>
 			{end ? <End>{end}</End> : <></>}
-			<ContinueButton onClick={onClose}>Seguir comprando</ContinueButton>
+			<MainButton onClick={onClose}>Seguir comprando</MainButton>
 		</Card>
 	);
 }

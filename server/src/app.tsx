@@ -25,6 +25,7 @@ import {
 	FreeShippingPage,
 	InstallmentsPage,
 	MessagePage,
+	PrizeWheelPage,
 	QuantityPromoPage,
 	ReviewsPage,
 	SizeGuidePage,
@@ -70,6 +71,13 @@ import {
 	readVideoSliderForm,
 	videoSliderForm,
 } from "./videos.ts";
+import {
+	DEFAULT_PRIZE_WHEEL,
+	isWheelActive,
+	parsePrizeWheelForm,
+	prizeWheelForm,
+	readPrizeWheelForm,
+} from "./wheel.ts";
 
 const STATE_COOKIE = "oauth_state";
 const SESSION_COOKIE = "session";
@@ -121,6 +129,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			couponPopup,
 			videoSlider,
 			reviews,
+			prizeWheel,
 		] = await Promise.all([
 			repository.getInstallments(storeId),
 			repository.getQuantityPromo(storeId),
@@ -131,6 +140,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			repository.getCouponPopup(storeId),
 			repository.getVideoSlider(storeId),
 			repository.getReviewSettings(storeId),
+			repository.getPrizeWheel(storeId),
 		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
@@ -163,7 +173,9 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			faq: faq?.enabled ? { questions: faq.questions } : null,
 			sizeGuide: sizeGuide?.enabled ? { tables: sizeGuide.tables } : null,
 			couponPopup:
-				couponPopup?.enabled && !hasEnded(couponPopup)
+				couponPopup?.enabled &&
+				!hasEnded(couponPopup) &&
+				!isWheelActive(prizeWheel)
 					? {
 							title: couponPopup.title,
 							message: couponPopup.message,
@@ -181,6 +193,16 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 					}
 				: null,
 			reviews: reviews?.enabled ? { acceptNew: reviews.acceptNew } : null,
+			prizeWheel: isWheelActive(prizeWheel)
+				? {
+						title: prizeWheel.title,
+						message: prizeWheel.message,
+						prizes: prizeWheel.prizes,
+						emptySlices: prizeWheel.emptySlices,
+						endsAt: prizeWheel.endsAt,
+						delaySeconds: prizeWheel.delaySeconds,
+					}
+				: null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
@@ -548,12 +570,16 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 	admin.get("/config/popup", async (c) => {
 		const storeId = await sessionStoreId(c);
 		if (!storeId) return c.redirect("/auth/start");
-		const settings =
-			(await repository.getCouponPopup(storeId)) ?? DEFAULT_COUPON_POPUP;
+		const [saved, wheel] = await Promise.all([
+			repository.getCouponPopup(storeId),
+			repository.getPrizeWheel(storeId),
+		]);
+		const settings = saved ?? DEFAULT_COUPON_POPUP;
 		return c.html(
 			<CouponPopupPage
 				form={couponPopupForm(settings)}
 				ended={settings.enabled && hasEnded(settings)}
+				replaced={settings.enabled && isWheelActive(wheel)}
 				saved={c.req.query("saved") === "1"}
 			/>,
 		);
@@ -653,6 +679,33 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		const { customer } = await c.req.parseBody();
 		await repository.closeDataRequest(storeId, String(customer ?? ""));
 		return c.redirect("/config/reviews?saved=1", 303);
+	});
+
+	admin.get("/config/wheel", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings =
+			(await repository.getPrizeWheel(storeId)) ?? DEFAULT_PRIZE_WHEEL;
+		return c.html(
+			<PrizeWheelPage
+				form={prizeWheelForm(settings)}
+				odds={settings}
+				ended={settings.enabled && hasEnded(settings)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/wheel", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readPrizeWheelForm(await c.req.parseBody());
+		const result = parsePrizeWheelForm(form);
+		if ("error" in result) {
+			return c.html(<PrizeWheelPage form={form} error={result.error} />, 400);
+		}
+		await repository.savePrizeWheel(storeId, result.settings);
+		return c.redirect("/config/wheel?saved=1", 303);
 	});
 
 	app.route("/", admin);

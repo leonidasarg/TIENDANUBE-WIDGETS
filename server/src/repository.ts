@@ -16,6 +16,7 @@ import {
 import type { FreeShippingSettings } from "./shipping.ts";
 import type { SizeGuideSettings } from "./sizes.ts";
 import type { VideoSliderSettings } from "./videos.ts";
+import type { PrizeWheelSettings } from "./wheel.ts";
 
 export type Installation = {
 	storeId: string;
@@ -60,6 +61,8 @@ export interface Repository {
 		storeId: string,
 		settings: VideoSliderSettings,
 	): Promise<void>;
+	getPrizeWheel(storeId: string): Promise<PrizeWheelSettings | null>;
+	savePrizeWheel(storeId: string, settings: PrizeWheelSettings): Promise<void>;
 	getReviewSettings(storeId: string): Promise<ReviewSettings | null>;
 	saveReviewSettings(storeId: string, settings: ReviewSettings): Promise<void>;
 	/**
@@ -179,6 +182,18 @@ const SCHEMA = `
 		format text not null check (format in ('horizontal', 'vertical')),
 		position text not null check (position in ('top', 'bottom')),
 		videos jsonb not null,
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.prize_wheels (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		title text not null,
+		message text not null,
+		prizes jsonb not null,
+		empty_slices integer not null check (empty_slices >= 0),
+		ends_at timestamptz,
+		delay_seconds integer not null check (delay_seconds between 0 and 60),
 		updated_at timestamptz not null default now()
 	);
 
@@ -489,6 +504,50 @@ export async function createPostgresRepository(
 					format = excluded.format,
 					position = excluded.position,
 					videos = excluded.videos,
+					updated_at = now()
+			`;
+		},
+
+		async getPrizeWheel(storeId) {
+			const [row] = await sql`
+				select
+					enabled, title, message, prizes, empty_slices, ends_at, delay_seconds
+				from widgets.prize_wheels
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				title: row.title,
+				message: row.message,
+				prizes: row.prizes,
+				emptySlices: row.empty_slices,
+				endsAt: row.ends_at?.toISOString() ?? null,
+				delaySeconds: row.delay_seconds,
+			};
+		},
+
+		async savePrizeWheel(
+			storeId,
+			{ enabled, title, message, prizes, emptySlices, endsAt, delaySeconds },
+		) {
+			await sql`
+				insert into widgets.prize_wheels (
+					store_id, enabled, title, message, prizes, empty_slices, ends_at,
+					delay_seconds
+				)
+				values (
+					${storeId}, ${enabled}, ${title}, ${message}, ${sql.json(prizes)},
+					${emptySlices}, ${endsAt}, ${delaySeconds}
+				)
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					title = excluded.title,
+					message = excluded.message,
+					prizes = excluded.prizes,
+					empty_slices = excluded.empty_slices,
+					ends_at = excluded.ends_at,
+					delay_seconds = excluded.delay_seconds,
 					updated_at = now()
 			`;
 		},

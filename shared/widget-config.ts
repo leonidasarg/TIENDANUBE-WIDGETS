@@ -127,6 +127,30 @@ export type ProductReviews = {
 	reviews: ProductReview[];
 };
 
+export type WheelPrize = {
+	/** Such as "10% OFF". Short, to fit in a slice. */
+	label: string;
+	/** Code created by the store in Tiendanube, which sets the real discount. */
+	coupon: string;
+	/** Such as "Solo en vinos tintos". Empty when it is for the whole store. */
+	condition: string;
+	/** Slices of the wheel with this prize. */
+	slices: number;
+};
+
+export type PrizeWheelConfig = {
+	title: string;
+	/** Can be empty. */
+	message: string;
+	prizes: WheelPrize[];
+	/** Slices without a prize. */
+	emptySlices: number;
+	/** ISO date from which it stops showing. `null` for no end. */
+	endsAt: string | null;
+	/** Wait before it opens, on the page where the visit starts. */
+	delaySeconds: number;
+};
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
@@ -135,7 +159,9 @@ export type WidgetConfig = {
 	freeShipping: FreeShippingConfig | null;
 	faq: FaqConfig | null;
 	sizeGuide: SizeGuideConfig | null;
+	/** Also `null` while the prize wheel is on: only one window opens. */
 	couponPopup: CouponPopupConfig | null;
 	videoSlider: VideoSliderConfig | null;
 	reviews: ReviewsConfig | null;
+	prizeWheel: PrizeWheelConfig | null;
 };

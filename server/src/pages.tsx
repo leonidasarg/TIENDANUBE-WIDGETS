@@ -1,4 +1,10 @@
 import type { Child } from "hono/jsx";
+import type { BannerPlacement } from "../../shared/widget-config.ts";
+import {
+	type CountdownBannerForm,
+	MAX_COUPON,
+	MAX_MESSAGE,
+} from "./countdown.ts";
 import {
 	type InstallmentsSettings,
 	MAX_COUNT,
@@ -32,7 +38,7 @@ const CSS = `
 	.ok { background: #e3f5e8; color: #14532d; }
 	.error { background: #fde8e8; color: #7f1d1d; }
 	a { color: #0050c3; }
-	nav { display: flex; gap: 20px; margin-bottom: 28px; }
+	nav { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 28px; }
 	nav a { padding: 6px 0; font-weight: 600; }
 	nav a[aria-current] { color: #1c1f26; text-decoration: none; border-bottom: 3px solid #0050c3; }
 	fieldset { margin: 0 0 16px; padding: 14px 16px 16px; border: 1px solid #dfe2e8; border-radius: 8px; }
@@ -40,8 +46,11 @@ const CSS = `
 	.tier { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 12px; }
 	.tier label { font-size: 14px; }
 	.tier input { width: 100%; margin: 4px 0 0; font-weight: 400; }
-	input[type=text], textarea { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #8a90a0; border-radius: 8px; }
+	input[type=text], input[type=datetime-local], textarea { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid #8a90a0; border-radius: 8px; }
 	textarea { min-height: 96px; margin-bottom: 20px; }
+	input.field { margin-bottom: 20px; }
+	.option { display: flex; gap: 10px; align-items: center; padding: 6px 0; font-weight: 400; }
+	.option input { width: 20px; height: 20px; margin: 0; }
 	li { margin-bottom: 6px; }
 	@media (max-width: 480px) { .tier { grid-template-columns: 1fr 1fr; } .tier label:last-child { grid-column: 1 / -1; } }
 `;
@@ -62,21 +71,24 @@ function Layout({ title, children }: { title: string; children: Child }) {
 	);
 }
 
-function WidgetNav({ current }: { current: "installments" | "quantity" }) {
+const WIDGETS = [
+	{ id: "installments", href: "/config", name: "Cuotas" },
+	{ id: "quantity", href: "/config/quantity", name: "Promos por cantidad" },
+	{ id: "banner", href: "/config/banner", name: "Banner" },
+] as const;
+
+function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
 	return (
 		<nav aria-label="Widgets">
-			<a
-				href="/config"
-				aria-current={current === "installments" ? "page" : undefined}
-			>
-				Cuotas
-			</a>
-			<a
-				href="/config/quantity"
-				aria-current={current === "quantity" ? "page" : undefined}
-			>
-				Promos por cantidad
-			</a>
+			{WIDGETS.map(({ id, href, name }) => (
+				<a
+					key={id}
+					href={href}
+					aria-current={current === id ? "page" : undefined}
+				>
+					{name}
+				</a>
+			))}
 		</nav>
 	);
 }
@@ -266,6 +278,113 @@ export function QuantityPromoPage({
 					Marcalo solo si la promoción de Tiendanube los incluye y calcula el
 					descuento sobre el precio promocional.
 				</p>
+
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+const PLACEMENTS: [BannerPlacement, string][] = [
+	["bar", "Barra superior, en toda la tienda"],
+	["product", "Página de producto, arriba del precio"],
+	["both", "En los dos lugares"],
+];
+
+export function CountdownBannerPage({
+	form,
+	ended = false,
+	saved = false,
+	error,
+}: {
+	form: CountdownBannerForm;
+	/** The banner is on, but its date has passed. */
+	ended?: boolean;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Banner con cuenta regresiva">
+			<WidgetNav current="banner" />
+			<h1>Banner con cuenta regresiva</h1>
+			<p>
+				Anuncia una oferta con un reloj hasta la fecha de fin y un cupón para
+				copiar. Sin fecha ni cupón, sirve como mensaje de aviso.
+			</p>
+			<Notices saved={saved} error={error} />
+			{ended && (
+				<p class="notice error">
+					La fecha de fin ya pasó, así que el banner no se muestra. Cargá otra
+					fecha para volver a mostrarlo.
+				</p>
+			)}
+			<form method="post" action="/config/banner">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<label for="message">Texto</label>
+				<p class="help" id="message-help">
+					Hasta {MAX_MESSAGE} caracteres, para que entre en el celular.
+				</p>
+				<input
+					id="message"
+					class="field"
+					type="text"
+					name="message"
+					maxlength={MAX_MESSAGE}
+					required
+					value={form.message}
+					aria-describedby="message-help"
+				/>
+
+				<label for="endsAt">Fecha y hora de fin (opcional)</label>
+				<p class="help" id="ends-help">
+					Hora de Argentina. El reloj es el mismo para todos y al llegar a cero
+					el banner se oculta. Si la dejás vacía, se muestra sin reloj hasta que
+					lo apagues.
+				</p>
+				<input
+					id="endsAt"
+					class="field"
+					type="datetime-local"
+					name="endsAt"
+					value={form.endsAt}
+					aria-describedby="ends-help"
+				/>
+
+				<label for="coupon">Código de cupón (opcional)</label>
+				<p class="help" id="coupon-help">
+					Crealo antes en tu administrador, en <b>Descuentos &gt; Cupones</b>,
+					con la misma fecha de fin. El banner lo muestra, pero no lo crea.
+					Hasta {MAX_COUPON} caracteres, para que entre en el celular.
+				</p>
+				<input
+					id="coupon"
+					class="field"
+					type="text"
+					name="coupon"
+					maxlength={MAX_COUPON}
+					autocomplete="off"
+					value={form.coupon}
+					aria-describedby="coupon-help"
+				/>
+
+				<fieldset>
+					<legend>Dónde se muestra</legend>
+					{PLACEMENTS.map(([value, name]) => (
+						<label class="option" key={value}>
+							<input
+								type="radio"
+								name="placement"
+								value={value}
+								checked={form.placement === value}
+							/>
+							{name}
+						</label>
+					))}
+				</fieldset>
 
 				<button type="submit">Guardar</button>
 			</form>

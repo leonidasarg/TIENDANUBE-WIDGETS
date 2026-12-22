@@ -10,6 +10,7 @@
 	},
 	"devDependencies": {
 		"@tiendanube/nube-sdk-jsx": "^0.24.0",
+		"@tiendanube/nube-sdk-signals": "^0.1.1",
 		"@tiendanube/nube-sdk-types": "^0.116.0",
 		"@tiendanube/nube-sdk-ui": "^0.26.0",
 		"concurrently": "^9.1.2",

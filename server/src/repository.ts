@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import type { CountdownBannerSettings } from "./countdown.ts";
 import type { InstallmentsSettings } from "./installments.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
 
@@ -20,6 +21,11 @@ export interface Repository {
 	saveQuantityPromo(
 		storeId: string,
 		settings: QuantityPromoSettings,
+	): Promise<void>;
+	getCountdownBanner(storeId: string): Promise<CountdownBannerSettings | null>;
+	saveCountdownBanner(
+		storeId: string,
+		settings: CountdownBannerSettings,
 	): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
@@ -52,6 +58,16 @@ const SCHEMA = `
 		tiers jsonb not null,
 		product_handles jsonb not null,
 		include_on_sale boolean not null,
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.countdown_banners (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		message text not null,
+		ends_at timestamptz,
+		coupon text not null,
+		placement text not null check (placement in ('bar', 'product', 'both')),
 		updated_at timestamptz not null default now()
 	);
 `;
@@ -145,6 +161,42 @@ export async function createPostgresRepository(
 					tiers = excluded.tiers,
 					product_handles = excluded.product_handles,
 					include_on_sale = excluded.include_on_sale,
+					updated_at = now()
+			`;
+		},
+
+		async getCountdownBanner(storeId) {
+			const [row] = await sql`
+				select enabled, message, ends_at, coupon, placement
+				from widgets.countdown_banners
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				message: row.message,
+				endsAt: row.ends_at?.toISOString() ?? null,
+				coupon: row.coupon,
+				placement: row.placement,
+			};
+		},
+
+		async saveCountdownBanner(
+			storeId,
+			{ enabled, message, endsAt, coupon, placement },
+		) {
+			await sql`
+				insert into widgets.countdown_banners
+					(store_id, enabled, message, ends_at, coupon, placement)
+				values (
+					${storeId}, ${enabled}, ${message}, ${endsAt}, ${coupon}, ${placement}
+				)
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					message = excluded.message,
+					ends_at = excluded.ends_at,
+					coupon = excluded.coupon,
+					placement = excluded.placement,
 					updated_at = now()
 			`;
 		},

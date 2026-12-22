@@ -6,10 +6,22 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import type { WidgetConfig } from "../../shared/widget-config.ts";
+import {
+	DEFAULT_COUNTDOWN_BANNER,
+	countdownBannerForm,
+	hasEnded,
+	parseCountdownBannerForm,
+	readCountdownBannerForm,
+} from "./countdown.ts";
 import { encrypt, isValidWebhookSignature } from "./crypto.ts";
 import type { Env } from "./env.ts";
 import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
-import { InstallmentsPage, MessagePage, QuantityPromoPage } from "./pages.tsx";
+import {
+	CountdownBannerPage,
+	InstallmentsPage,
+	MessagePage,
+	QuantityPromoPage,
+} from "./pages.tsx";
 import {
 	DEFAULT_QUANTITY_PROMO,
 	parseQuantityPromoForm,
@@ -51,9 +63,10 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 
 	app.get("/widget/config/:storeId{[0-9]{1,18}}", cors(), async (c) => {
 		const storeId = c.req.param("storeId");
-		const [installments, quantityPromo] = await Promise.all([
+		const [installments, quantityPromo, countdownBanner] = await Promise.all([
 			repository.getInstallments(storeId),
 			repository.getQuantityPromo(storeId),
+			repository.getCountdownBanner(storeId),
 		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
@@ -66,6 +79,15 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 						includeOnSale: quantityPromo.includeOnSale,
 					}
 				: null,
+			countdownBanner:
+				countdownBanner?.enabled && !hasEnded(countdownBanner)
+					? {
+							message: countdownBanner.message,
+							endsAt: countdownBanner.endsAt,
+							coupon: countdownBanner.coupon,
+							placement: countdownBanner.placement,
+						}
+					: null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
@@ -253,6 +275,36 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveQuantityPromo(storeId, result.settings);
 		return c.redirect("/config/quantity?saved=1", 303);
+	});
+
+	admin.get("/config/banner", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings =
+			(await repository.getCountdownBanner(storeId)) ??
+			DEFAULT_COUNTDOWN_BANNER;
+		return c.html(
+			<CountdownBannerPage
+				form={countdownBannerForm(settings)}
+				ended={settings.enabled && hasEnded(settings)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/banner", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readCountdownBannerForm(await c.req.parseBody());
+		const result = parseCountdownBannerForm(form);
+		if ("error" in result) {
+			return c.html(
+				<CountdownBannerPage form={form} error={result.error} />,
+				400,
+			);
+		}
+		await repository.saveCountdownBanner(storeId, result.settings);
+		return c.redirect("/config/banner?saved=1", 303);
 	});
 
 	app.route("/", admin);

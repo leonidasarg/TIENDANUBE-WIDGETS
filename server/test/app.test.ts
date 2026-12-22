@@ -1,6 +1,15 @@
 import { createHmac } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { createApp } from "../src/app.tsx";
+import type { CountdownBannerSettings } from "../src/countdown.ts";
 import { decrypt } from "../src/crypto.ts";
 import type { InstallmentsSettings } from "../src/installments.ts";
 import type { QuantityPromoSettings } from "../src/quantity.ts";
@@ -22,6 +31,7 @@ function createMemoryRepository() {
 	const stores = new Map<string, Installation>();
 	const installments = new Map<string, InstallmentsSettings>();
 	const quantityPromos = new Map<string, QuantityPromoSettings>();
+	const countdownBanners = new Map<string, CountdownBannerSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -29,7 +39,10 @@ function createMemoryRepository() {
 		saveInstallments: async (id, s) => void installments.set(id, s),
 		getQuantityPromo: async (id) => quantityPromos.get(id) ?? null,
 		saveQuantityPromo: async (id, s) => void quantityPromos.set(id, s),
+		getCountdownBanner: async (id) => countdownBanners.get(id) ?? null,
+		saveCountdownBanner: async (id, s) => void countdownBanners.set(id, s),
 		deleteStore: async (id) => {
+			countdownBanners.delete(id);
 			quantityPromos.delete(id);
 			stores.delete(id);
 			installments.delete(id);
@@ -293,6 +306,93 @@ describe("configuración de promos por cantidad", () => {
 	});
 });
 
+describe("configuración del banner", () => {
+	afterEach(() => vi.useRealTimers());
+
+	const valid = {
+		enabled: "on",
+		message: "Semana del Malbec",
+		endsAt: "2027-01-10T23:59",
+		coupon: "MALBEC15",
+		placement: "both",
+	};
+	const saveBanner = async (changes: Record<string, string> = {}) => {
+		vi.useFakeTimers({ now: new Date("2027-01-01T12:00:00Z") });
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			"/config/banner",
+		);
+		const published = async () => (await publicConfig()).countdownBanner;
+		// Logs in again, because the session may expire as the clock moves.
+		const page = async () => {
+			const { cookie } = await login();
+			const headers = { cookie };
+			return (await app.request("/config/banner", { headers })).text();
+		};
+		return { response, published, page };
+	};
+
+	it("publica la fecha en hora de Argentina y la muestra igual al volver", async () => {
+		const { response, published, page } = await saveBanner();
+		expect(response.headers.get("location")).toBe("/config/banner?saved=1");
+		expect(await published()).toEqual({
+			message: "Semana del Malbec",
+			endsAt: "2027-01-11T02:59:00.000Z",
+			coupon: "MALBEC15",
+			placement: "both",
+		});
+		expect(await page()).toContain('value="2027-01-10T23:59"');
+	});
+
+	it("deja de publicarlo al llegar la fecha y lo avisa", async () => {
+		const { published, page } = await saveBanner();
+		vi.setSystemTime(new Date("2027-01-11T02:58:59Z"));
+		expect(await published()).not.toBeNull();
+		expect(await page()).not.toContain("ya pasó");
+		vi.setSystemTime(new Date("2027-01-11T02:59:00Z"));
+		expect(await published()).toBeNull();
+		expect(await page()).toContain("ya pasó");
+	});
+
+	it("sirve como aviso, sin fecha ni cupón", async () => {
+		const { published } = await saveBanner({ endsAt: "", coupon: "" });
+		expect(await published()).toMatchObject({ endsAt: null, coupon: "" });
+	});
+
+	it("no lo publica si está apagado, aunque la fecha haya pasado", async () => {
+		const { response, published } = await saveBanner({
+			enabled: "",
+			endsAt: "2026-01-01T00:00",
+		});
+		expect(response.status).toBe(303);
+		expect(await published()).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["un texto vacío", { message: " " }],
+		["un texto largo", { message: "a".repeat(61) }],
+		["una fecha que ya pasó", { endsAt: "2027-01-01T09:00" }],
+		["una fecha inexistente", { endsAt: "2027-02-31T10:00" }],
+		["una fecha mal escrita", { endsAt: "mañana" }],
+		["un cupón con espacios", { coupon: "MALBEC 15" }],
+		["un cupón largo", { coupon: "SEMANADELMALBEC1" }],
+		["un lugar desconocido", { placement: "popup" }],
+	])("rechaza %s y conserva lo escrito", async (_, changes) => {
+		const { response, published } = await saveBanner({
+			message: "Mi oferta",
+			coupon: "MICUPON",
+			...changes,
+		});
+		expect(response.status).toBe(400);
+		expect(await response.text()).toMatch(/Mi oferta|MICUPON/);
+		expect(await published()).toBeNull();
+	});
+});
+
 describe("webhooks de privacidad", () => {
 	const send = (
 		app: ReturnType<typeof setup>["app"],
@@ -377,7 +477,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			enabled: false,
 		});
 
+		const banner = {
+			enabled: true,
+			message: "Semana del Malbec",
+			endsAt: "2027-01-11T02:59:00.000Z",
+			coupon: "MALBEC15",
+			placement: "both",
+		} as const;
+		await repository.saveCountdownBanner(storeId, banner);
+		expect(await repository.getCountdownBanner(storeId)).toEqual(banner);
+		await repository.saveCountdownBanner(storeId, { ...banner, endsAt: null });
+		expect(await repository.getCountdownBanner(storeId)).toEqual({
+			...banner,
+			endsAt: null,
+		});
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getCountdownBanner(storeId)).toBeNull();
 		expect(await repository.getQuantityPromo(storeId)).toBeNull();
 		expect(await repository.hasInstallation(storeId)).toBe(false);
 		expect(await repository.getInstallments(storeId)).toBeNull();

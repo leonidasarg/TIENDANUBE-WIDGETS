@@ -23,8 +23,21 @@ export type QuantityPromoConfig = {
 	includeOnSale: boolean;
 };
 
+/** The bar at the top of every page, the product page, or both. */
+export type BannerPlacement = "bar" | "product" | "both";
+
+export type CountdownBannerConfig = {
+	message: string;
+	/** ISO date when the banner disappears. `null` shows it without a clock. */
+	endsAt: string | null;
+	/** Code created by the store in Tiendanube. Empty for no coupon. */
+	coupon: string;
+	placement: BannerPlacement;
+};
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
 	quantityPromo: QuantityPromoConfig | null;
+	countdownBanner: CountdownBannerConfig | null;
 };

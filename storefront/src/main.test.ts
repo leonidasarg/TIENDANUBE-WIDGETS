@@ -37,7 +37,10 @@ function setup(
 	};
 	const fetchMock = vi.fn(async () => Response.json({ installments }));
 	vi.stubGlobal("fetch", fetchMock);
-	vi.stubGlobal("self", { __APP_DATA__: { id: "123" } });
+	vi.stubGlobal("self", {
+		__APP_DATA__: { id: "123" },
+		addEventListener: () => {},
+	});
 
 	const emit = (event: string, payload: unknown) => {
 		for (const listener of listeners.get(event) ?? []) listener(payload);

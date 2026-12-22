@@ -18,6 +18,7 @@ import {
 	type Repository,
 	createPostgresRepository,
 } from "../src/repository.ts";
+import type { FreeShippingSettings } from "../src/shipping.ts";
 
 const env = {
 	appId: "123",
@@ -32,6 +33,7 @@ function createMemoryRepository() {
 	const installments = new Map<string, InstallmentsSettings>();
 	const quantityPromos = new Map<string, QuantityPromoSettings>();
 	const countdownBanners = new Map<string, CountdownBannerSettings>();
+	const freeShipping = new Map<string, FreeShippingSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -41,7 +43,10 @@ function createMemoryRepository() {
 		saveQuantityPromo: async (id, s) => void quantityPromos.set(id, s),
 		getCountdownBanner: async (id) => countdownBanners.get(id) ?? null,
 		saveCountdownBanner: async (id, s) => void countdownBanners.set(id, s),
+		getFreeShipping: async (id) => freeShipping.get(id) ?? null,
+		saveFreeShipping: async (id, s) => void freeShipping.set(id, s),
 		deleteStore: async (id) => {
+			freeShipping.delete(id);
 			countdownBanners.delete(id);
 			quantityPromos.delete(id);
 			stores.delete(id);
@@ -393,6 +398,66 @@ describe("configuración del banner", () => {
 	});
 });
 
+describe("configuración de envío gratis", () => {
+	const valid = {
+		enabled: "on",
+		minAmount: "50000.50",
+		scope: "a Mendoza",
+		placement: "both",
+	};
+	const saveShipping = async (changes: Record<string, string> = {}) => {
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const path = "/config/shipping";
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			path,
+		);
+		return {
+			response,
+			published: (await publicConfig()).freeShipping,
+			page: await (await app.request(path, { headers: { cookie } })).text(),
+		};
+	};
+
+	it("publica el monto y lo muestra igual al volver", async () => {
+		const { response, published, page } = await saveShipping();
+		expect(response.headers.get("location")).toBe("/config/shipping?saved=1");
+		expect(published).toEqual({
+			minAmount: 50000.5,
+			scope: "a Mendoza",
+			placement: "both",
+		});
+		expect(page).toContain('value="50000.5"');
+	});
+
+	it("se puede guardar apagado y sin monto, pero no se publica", async () => {
+		const { response, published } = await saveShipping({
+			enabled: "",
+			minAmount: "",
+		});
+		expect(response.status).toBe(303);
+		expect(published).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["activarlo sin monto", { minAmount: "" }],
+		["un monto en cero", { minAmount: "0" }],
+		["un monto negativo", { minAmount: "-1" }],
+		["un monto mal escrito", { minAmount: "50.000,00" }],
+		["un monto enorme", { minAmount: "99999999999" }],
+		["una aclaración larga", { scope: "a".repeat(26) }],
+		["un lugar desconocido", { placement: "popup" }],
+	])("rechaza %s", async (_, changes) => {
+		const { response, published } = await saveShipping(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect(published).toBeNull();
+	});
+});
+
 describe("webhooks de privacidad", () => {
 	const send = (
 		app: ReturnType<typeof setup>["app"],
@@ -492,7 +557,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			endsAt: null,
 		});
 
+		const shipping = {
+			enabled: true,
+			minAmount: 50000.5,
+			scope: "a Mendoza",
+			placement: "both",
+		} as const;
+		await repository.saveFreeShipping(storeId, shipping);
+		expect(await repository.getFreeShipping(storeId)).toEqual(shipping);
+		const off = { ...shipping, enabled: false, minAmount: null };
+		await repository.saveFreeShipping(storeId, off);
+		expect(await repository.getFreeShipping(storeId)).toEqual(off);
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getFreeShipping(storeId)).toBeNull();
 		expect(await repository.getCountdownBanner(storeId)).toBeNull();
 		expect(await repository.getQuantityPromo(storeId)).toBeNull();
 		expect(await repository.hasInstallation(storeId)).toBe(false);

@@ -4,6 +4,7 @@ import type { WidgetConfig } from "../../shared/widget-config.ts";
 import { startCountdownBanner } from "./countdown/widget.tsx";
 import { startInstallments } from "./installments/widget.tsx";
 import { startQuantityPromo } from "./quantity/widget.tsx";
+import { startFreeShipping } from "./shipping/widget.tsx";
 
 /** Replaced at build time, see tsup.config.js. */
 declare const __SERVER_URL__: string;
@@ -24,6 +25,10 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ countdownBanner }) => countdownBanner),
 	);
+	startFreeShipping(
+		nube,
+		config.then(({ freeShipping }) => freeShipping),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -34,6 +39,11 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 	} catch (error) {
 		// The product page keeps working, only without widgets.
 		console.warn("[widgets] No se pudo leer la configuración", error);
-		return { installments: null, quantityPromo: null, countdownBanner: null };
+		return {
+			installments: null,
+			quantityPromo: null,
+			countdownBanner: null,
+			freeShipping: null,
+		};
 	}
 }

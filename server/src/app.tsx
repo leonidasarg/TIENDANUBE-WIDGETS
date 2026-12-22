@@ -18,6 +18,7 @@ import type { Env } from "./env.ts";
 import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
 import {
 	CountdownBannerPage,
+	FreeShippingPage,
 	InstallmentsPage,
 	MessagePage,
 	QuantityPromoPage,
@@ -29,6 +30,12 @@ import {
 	readQuantityPromoForm,
 } from "./quantity.ts";
 import type { Repository } from "./repository.ts";
+import {
+	DEFAULT_FREE_SHIPPING,
+	freeShippingForm,
+	parseFreeShippingForm,
+	readFreeShippingForm,
+} from "./shipping.ts";
 import { authorizeUrl, exchangeCode } from "./tiendanube.ts";
 
 const STATE_COOKIE = "oauth_state";
@@ -63,11 +70,13 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 
 	app.get("/widget/config/:storeId{[0-9]{1,18}}", cors(), async (c) => {
 		const storeId = c.req.param("storeId");
-		const [installments, quantityPromo, countdownBanner] = await Promise.all([
-			repository.getInstallments(storeId),
-			repository.getQuantityPromo(storeId),
-			repository.getCountdownBanner(storeId),
-		]);
+		const [installments, quantityPromo, countdownBanner, freeShipping] =
+			await Promise.all([
+				repository.getInstallments(storeId),
+				repository.getQuantityPromo(storeId),
+				repository.getCountdownBanner(storeId),
+				repository.getFreeShipping(storeId),
+			]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
 				? { count: installments.count, minPrice: installments.minPrice }
@@ -86,6 +95,14 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 							endsAt: countdownBanner.endsAt,
 							coupon: countdownBanner.coupon,
 							placement: countdownBanner.placement,
+						}
+					: null,
+			freeShipping:
+				freeShipping?.enabled && freeShipping.minAmount !== null
+					? {
+							minAmount: freeShipping.minAmount,
+							scope: freeShipping.scope,
+							placement: freeShipping.placement,
 						}
 					: null,
 		};
@@ -305,6 +322,30 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveCountdownBanner(storeId, result.settings);
 		return c.redirect("/config/banner?saved=1", 303);
+	});
+
+	admin.get("/config/shipping", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getFreeShipping(storeId);
+		return c.html(
+			<FreeShippingPage
+				form={freeShippingForm(settings ?? DEFAULT_FREE_SHIPPING)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/shipping", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readFreeShippingForm(await c.req.parseBody());
+		const result = parseFreeShippingForm(form);
+		if ("error" in result) {
+			return c.html(<FreeShippingPage form={form} error={result.error} />, 400);
+		}
+		await repository.saveFreeShipping(storeId, result.settings);
+		return c.redirect("/config/shipping?saved=1", 303);
 	});
 
 	app.route("/", admin);

@@ -17,6 +17,7 @@ import {
 	MIN_QUANTITY,
 	type QuantityPromoForm,
 } from "./quantity.ts";
+import { type FreeShippingForm, MAX_SCOPE } from "./shipping.ts";
 
 const CSS = `
 	:root { color-scheme: light; }
@@ -75,6 +76,7 @@ const WIDGETS = [
 	{ id: "installments", href: "/config", name: "Cuotas" },
 	{ id: "quantity", href: "/config/quantity", name: "Promos por cantidad" },
 	{ id: "banner", href: "/config/banner", name: "Banner" },
+	{ id: "shipping", href: "/config/shipping", name: "Envío gratis" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -374,6 +376,98 @@ export function CountdownBannerPage({
 				<fieldset>
 					<legend>Dónde se muestra</legend>
 					{PLACEMENTS.map(([value, name]) => (
+						<label class="option" key={value}>
+							<input
+								type="radio"
+								name="placement"
+								value={value}
+								checked={form.placement === value}
+							/>
+							{name}
+						</label>
+					))}
+				</fieldset>
+
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+const SHIPPING_PLACEMENTS: [BannerPlacement, string][] = [
+	["bar", "Barra inferior, en toda la tienda, con lo que falta"],
+	["product", "Etiqueta en la página de producto"],
+	["both", "En los dos lugares"],
+];
+
+export function FreeShippingPage({
+	form,
+	saved = false,
+	error,
+}: {
+	form: FreeShippingForm;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Envío gratis">
+			<WidgetNav current="shipping" />
+			<h1>Envío gratis</h1>
+			<p>
+				Muestra cuánto le falta a cada cliente para llegar al envío gratis, a
+				medida que suma productos al carrito.
+			</p>
+			<p>
+				El envío gratis lo da Tiendanube, este widget lo anuncia. Antes de
+				activarlo, crealo en tu administrador, en{" "}
+				<b>Descuentos &gt; Envío gratis</b>, con el mismo monto que acá.
+			</p>
+			<Notices saved={saved} error={error} />
+			<form method="post" action="/config/shipping">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<label for="minAmount">Monto mínimo de compra</label>
+				<p class="help" id="amount-help">
+					El mismo que cargaste en Tiendanube. Si lo cambiás allá, cambialo
+					también acá.
+				</p>
+				<input
+					id="minAmount"
+					type="number"
+					name="minAmount"
+					min="0.01"
+					step="0.01"
+					value={form.minAmount}
+					aria-describedby="amount-help"
+				/>
+
+				<label for="scope">Aclaración (opcional)</label>
+				<p class="help" id="scope-help">
+					Si el envío gratis tiene límites, decilos acá. Por ejemplo, con "a
+					Mendoza" se lee "Te faltan $20.000 para el envío gratis a Mendoza".
+					Hasta {MAX_SCOPE} caracteres.
+				</p>
+				<input
+					id="scope"
+					class="field"
+					type="text"
+					name="scope"
+					maxlength={MAX_SCOPE}
+					value={form.scope}
+					aria-describedby="scope-help"
+				/>
+
+				<fieldset>
+					<legend>Dónde se muestra</legend>
+					<p class="help">
+						Algunas plantillas, como Ipanema, ya anuncian el envío gratis en el
+						producto y en el carrito cuando no tiene límites de zona ni de
+						categoría. En ese caso, elegí solo la barra.
+					</p>
+					{SHIPPING_PLACEMENTS.map(([value, name]) => (
 						<label class="option" key={value}>
 							<input
 								type="radio"

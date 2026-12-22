@@ -23,7 +23,7 @@ export type QuantityPromoConfig = {
 	includeOnSale: boolean;
 };
 
-/** The bar at the top of every page, the product page, or both. */
+/** The bar on every page, the product page, or both. */
 export type BannerPlacement = "bar" | "product" | "both";
 
 export type CountdownBannerConfig = {
@@ -35,9 +35,18 @@ export type CountdownBannerConfig = {
 	placement: BannerPlacement;
 };
 
+export type FreeShippingConfig = {
+	/** Purchase amount that gets free shipping in Tiendanube. */
+	minAmount: number;
+	/** Who gets it, such as "a Mendoza". Empty when it has no limits. */
+	scope: string;
+	placement: BannerPlacement;
+};
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
 	quantityPromo: QuantityPromoConfig | null;
 	countdownBanner: CountdownBannerConfig | null;
+	freeShipping: FreeShippingConfig | null;
 };

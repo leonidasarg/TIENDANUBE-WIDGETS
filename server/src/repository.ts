@@ -2,6 +2,7 @@ import postgres from "postgres";
 import type { CountdownBannerSettings } from "./countdown.ts";
 import type { InstallmentsSettings } from "./installments.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
+import type { FreeShippingSettings } from "./shipping.ts";
 
 export type Installation = {
 	storeId: string;
@@ -26,6 +27,11 @@ export interface Repository {
 	saveCountdownBanner(
 		storeId: string,
 		settings: CountdownBannerSettings,
+	): Promise<void>;
+	getFreeShipping(storeId: string): Promise<FreeShippingSettings | null>;
+	saveFreeShipping(
+		storeId: string,
+		settings: FreeShippingSettings,
 	): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
@@ -67,6 +73,15 @@ const SCHEMA = `
 		message text not null,
 		ends_at timestamptz,
 		coupon text not null,
+		placement text not null check (placement in ('bar', 'product', 'both')),
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.free_shipping (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		min_amount numeric(12, 2) check (min_amount > 0),
+		scope text not null,
 		placement text not null check (placement in ('bar', 'product', 'both')),
 		updated_at timestamptz not null default now()
 	);
@@ -196,6 +211,35 @@ export async function createPostgresRepository(
 					message = excluded.message,
 					ends_at = excluded.ends_at,
 					coupon = excluded.coupon,
+					placement = excluded.placement,
+					updated_at = now()
+			`;
+		},
+
+		async getFreeShipping(storeId) {
+			const [row] = await sql`
+				select enabled, min_amount, scope, placement
+				from widgets.free_shipping
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				minAmount: row.min_amount === null ? null : Number(row.min_amount),
+				scope: row.scope,
+				placement: row.placement,
+			};
+		},
+
+		async saveFreeShipping(storeId, { enabled, minAmount, scope, placement }) {
+			await sql`
+				insert into widgets.free_shipping
+					(store_id, enabled, min_amount, scope, placement)
+				values (${storeId}, ${enabled}, ${minAmount}, ${scope}, ${placement})
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					min_amount = excluded.min_amount,
+					scope = excluded.scope,
 					placement = excluded.placement,
 					updated_at = now()
 			`;

@@ -19,6 +19,7 @@ import { DEFAULT_FAQ, faqForm, parseFaqForm, readFaqForm } from "./faq.ts";
 import { DEFAULT_INSTALLMENTS, parseInstallmentsForm } from "./installments.ts";
 import {
 	CountdownBannerPage,
+	CouponPopupPage,
 	FaqPage,
 	FreeShippingPage,
 	InstallmentsPage,
@@ -26,6 +27,12 @@ import {
 	QuantityPromoPage,
 	SizeGuidePage,
 } from "./pages.tsx";
+import {
+	DEFAULT_COUPON_POPUP,
+	couponPopupForm,
+	parseCouponPopupForm,
+	readCouponPopupForm,
+} from "./popup.ts";
 import {
 	DEFAULT_QUANTITY_PROMO,
 	parseQuantityPromoForm,
@@ -86,6 +93,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			freeShipping,
 			faq,
 			sizeGuide,
+			couponPopup,
 		] = await Promise.all([
 			repository.getInstallments(storeId),
 			repository.getQuantityPromo(storeId),
@@ -93,6 +101,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			repository.getFreeShipping(storeId),
 			repository.getFaq(storeId),
 			repository.getSizeGuide(storeId),
+			repository.getCouponPopup(storeId),
 		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
@@ -124,6 +133,16 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 					: null,
 			faq: faq?.enabled ? { questions: faq.questions } : null,
 			sizeGuide: sizeGuide?.enabled ? { tables: sizeGuide.tables } : null,
+			couponPopup:
+				couponPopup?.enabled && !hasEnded(couponPopup)
+					? {
+							title: couponPopup.title,
+							message: couponPopup.message,
+							coupon: couponPopup.coupon,
+							endsAt: couponPopup.endsAt,
+							delaySeconds: couponPopup.delaySeconds,
+						}
+					: null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
@@ -413,6 +432,32 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveSizeGuide(storeId, result.settings);
 		return c.redirect("/config/sizes?saved=1", 303);
+	});
+
+	admin.get("/config/popup", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings =
+			(await repository.getCouponPopup(storeId)) ?? DEFAULT_COUPON_POPUP;
+		return c.html(
+			<CouponPopupPage
+				form={couponPopupForm(settings)}
+				ended={settings.enabled && hasEnded(settings)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/popup", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readCouponPopupForm(await c.req.parseBody());
+		const result = parseCouponPopupForm(form);
+		if ("error" in result) {
+			return c.html(<CouponPopupPage form={form} error={result.error} />, 400);
+		}
+		await repository.saveCouponPopup(storeId, result.settings);
+		return c.redirect("/config/popup?saved=1", 303);
 	});
 
 	app.route("/", admin);

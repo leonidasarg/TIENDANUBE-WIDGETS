@@ -66,6 +66,18 @@ export type SizeTable = ProductScope & {
 
 export type SizeGuideConfig = { tables: SizeTable[] };
 
+export type CouponPopupConfig = {
+	title: string;
+	/** Can be empty. */
+	message: string;
+	/** Code created by the store in Tiendanube. */
+	coupon: string;
+	/** ISO date from which it stops showing. `null` for no end. */
+	endsAt: string | null;
+	/** Wait before it opens, on the page where the visit starts. */
+	delaySeconds: number;
+};
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
@@ -74,4 +86,5 @@ export type WidgetConfig = {
 	freeShipping: FreeShippingConfig | null;
 	faq: FaqConfig | null;
 	sizeGuide: SizeGuideConfig | null;
+	couponPopup: CouponPopupConfig | null;
 };

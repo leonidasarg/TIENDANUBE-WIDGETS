@@ -12,6 +12,13 @@ import {
 	MIN_COUNT,
 } from "./installments.ts";
 import {
+	type CouponPopupForm,
+	MAX_DELAY,
+	MAX_POPUP_COUPON,
+	MAX_POPUP_MESSAGE,
+	MAX_POPUP_TITLE,
+} from "./popup.ts";
+import {
 	MAX_LABEL,
 	MAX_PERCENT,
 	MAX_QUANTITY,
@@ -87,6 +94,7 @@ const WIDGETS = [
 	{ id: "shipping", href: "/config/shipping", name: "Envío gratis" },
 	{ id: "faq", href: "/config/faq", name: "Preguntas frecuentes" },
 	{ id: "sizes", href: "/config/sizes", name: "Talles" },
+	{ id: "popup", href: "/config/popup", name: "Popup" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -660,6 +668,127 @@ export function SizeGuidePage({
 						<ScopeField name={`scope${index}`} value={table.scope} />
 					</fieldset>
 				))}
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+export function CouponPopupPage({
+	form,
+	ended = false,
+	saved = false,
+	error,
+}: {
+	form: CouponPopupForm;
+	/** The popup is on, but its date has passed. */
+	ended?: boolean;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Popup con cupón">
+			<WidgetNav current="popup" />
+			<h1>Popup con cupón</h1>
+			<p>
+				Una ventana con un cupón para copiar. Cada cliente la ve una sola vez
+				por visita, y nunca mientras está pagando.
+			</p>
+			<p>
+				Para volver a verla cuando la pruebes, abrí la tienda en una ventana de
+				incógnito.
+			</p>
+			<Notices saved={saved} error={error} />
+			{ended && (
+				<p class="notice error">
+					La fecha de fin ya pasó, así que el popup no se muestra. Cargá otra
+					fecha para volver a mostrarlo.
+				</p>
+			)}
+			<form method="post" action="/config/popup">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<label for="title">Título</label>
+				<p class="help" id="title-help">
+					Hasta {MAX_POPUP_TITLE} caracteres.
+				</p>
+				<input
+					id="title"
+					class="field"
+					type="text"
+					name="title"
+					maxlength={MAX_POPUP_TITLE}
+					required
+					value={form.title}
+					aria-describedby="title-help"
+				/>
+
+				<label for="message">Texto (opcional)</label>
+				<p class="help" id="message-help">
+					Si el cupón tiene condiciones, como una compra mínima, decilas acá.
+					Hasta {MAX_POPUP_MESSAGE} caracteres.
+				</p>
+				<input
+					id="message"
+					class="field"
+					type="text"
+					name="message"
+					maxlength={MAX_POPUP_MESSAGE}
+					value={form.message}
+					aria-describedby="message-help"
+				/>
+
+				<label for="coupon">Código de cupón</label>
+				<p class="help" id="coupon-help">
+					Crealo antes en tu administrador, en <b>Descuentos &gt; Cupones</b>.
+					El popup lo muestra, pero no lo crea ni revisa que exista.
+				</p>
+				<input
+					id="coupon"
+					class="field"
+					type="text"
+					name="coupon"
+					maxlength={MAX_POPUP_COUPON}
+					autocomplete="off"
+					value={form.coupon}
+					aria-describedby="coupon-help"
+				/>
+
+				<label for="endsAt">Fecha y hora de fin (opcional)</label>
+				<p class="help" id="ends-help">
+					Hora de Argentina, la misma que tiene el cupón. Desde ese momento el
+					popup deja de aparecer. Si la dejás vacía, aparece hasta que lo
+					apagues.
+				</p>
+				<input
+					id="endsAt"
+					class="field"
+					type="datetime-local"
+					name="endsAt"
+					value={form.endsAt}
+					aria-describedby="ends-help"
+				/>
+
+				<label for="delaySeconds">Segundos de espera</label>
+				<p class="help" id="delay-help">
+					Cuánto tarda en aparecer desde que se abre la página, de 0 a{" "}
+					{MAX_DELAY}.
+				</p>
+				<input
+					id="delaySeconds"
+					type="number"
+					name="delaySeconds"
+					min="0"
+					max={MAX_DELAY}
+					step="1"
+					required
+					value={form.delaySeconds}
+					aria-describedby="delay-help"
+				/>
+
 				<button type="submit">Guardar</button>
 			</form>
 		</Layout>

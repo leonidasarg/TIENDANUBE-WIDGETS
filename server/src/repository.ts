@@ -2,6 +2,7 @@ import postgres from "postgres";
 import type { CountdownBannerSettings } from "./countdown.ts";
 import type { FaqSettings } from "./faq.ts";
 import type { InstallmentsSettings } from "./installments.ts";
+import type { CouponPopupSettings } from "./popup.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
 import type { FreeShippingSettings } from "./shipping.ts";
 import type { SizeGuideSettings } from "./sizes.ts";
@@ -39,6 +40,11 @@ export interface Repository {
 	saveFaq(storeId: string, settings: FaqSettings): Promise<void>;
 	getSizeGuide(storeId: string): Promise<SizeGuideSettings | null>;
 	saveSizeGuide(storeId: string, settings: SizeGuideSettings): Promise<void>;
+	getCouponPopup(storeId: string): Promise<CouponPopupSettings | null>;
+	saveCouponPopup(
+		storeId: string,
+		settings: CouponPopupSettings,
+	): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
 }
@@ -103,6 +109,17 @@ const SCHEMA = `
 		store_id bigint primary key references widgets.stores (id) on delete cascade,
 		enabled boolean not null,
 		tables jsonb not null,
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.coupon_popups (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		title text not null,
+		message text not null,
+		coupon text not null,
+		ends_at timestamptz,
+		delay_seconds integer not null check (delay_seconds between 0 and 60),
 		updated_at timestamptz not null default now()
 	);
 `;
@@ -301,6 +318,45 @@ export async function createPostgresRepository(
 				on conflict (store_id) do update set
 					enabled = excluded.enabled,
 					tables = excluded.tables,
+					updated_at = now()
+			`;
+		},
+
+		async getCouponPopup(storeId) {
+			const [row] = await sql`
+				select enabled, title, message, coupon, ends_at, delay_seconds
+				from widgets.coupon_popups
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				title: row.title,
+				message: row.message,
+				coupon: row.coupon,
+				endsAt: row.ends_at?.toISOString() ?? null,
+				delaySeconds: row.delay_seconds,
+			};
+		},
+
+		async saveCouponPopup(
+			storeId,
+			{ enabled, title, message, coupon, endsAt, delaySeconds },
+		) {
+			await sql`
+				insert into widgets.coupon_popups
+					(store_id, enabled, title, message, coupon, ends_at, delay_seconds)
+				values (
+					${storeId}, ${enabled}, ${title}, ${message}, ${coupon}, ${endsAt},
+					${delaySeconds}
+				)
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					title = excluded.title,
+					message = excluded.message,
+					coupon = excluded.coupon,
+					ends_at = excluded.ends_at,
+					delay_seconds = excluded.delay_seconds,
 					updated_at = now()
 			`;
 		},

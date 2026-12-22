@@ -4,6 +4,7 @@ import type { WidgetConfig } from "../../shared/widget-config.ts";
 import { startCountdownBanner } from "./countdown/widget.tsx";
 import { startFaq } from "./faq/widget.tsx";
 import { startInstallments } from "./installments/widget.tsx";
+import { startCouponPopup } from "./popup/widget.tsx";
 import { startQuantityPromo } from "./quantity/widget.tsx";
 import { startFreeShipping } from "./shipping/widget.tsx";
 import { startSizeGuide } from "./sizes/widget.tsx";
@@ -39,6 +40,10 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ sizeGuide }) => sizeGuide),
 	);
+	startCouponPopup(
+		nube,
+		config.then(({ couponPopup }) => couponPopup),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -56,6 +61,7 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 			freeShipping: null,
 			faq: null,
 			sizeGuide: null,
+			couponPopup: null,
 		};
 	}
 }

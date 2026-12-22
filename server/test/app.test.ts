@@ -13,6 +13,7 @@ import type { CountdownBannerSettings } from "../src/countdown.ts";
 import { decrypt } from "../src/crypto.ts";
 import type { FaqSettings } from "../src/faq.ts";
 import type { InstallmentsSettings } from "../src/installments.ts";
+import type { CouponPopupSettings } from "../src/popup.ts";
 import type { QuantityPromoSettings } from "../src/quantity.ts";
 import {
 	type Installation,
@@ -38,6 +39,7 @@ function createMemoryRepository() {
 	const freeShipping = new Map<string, FreeShippingSettings>();
 	const faqs = new Map<string, FaqSettings>();
 	const sizeGuides = new Map<string, SizeGuideSettings>();
+	const couponPopups = new Map<string, CouponPopupSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -53,7 +55,10 @@ function createMemoryRepository() {
 		saveFaq: async (id, s) => void faqs.set(id, s),
 		getSizeGuide: async (id) => sizeGuides.get(id) ?? null,
 		saveSizeGuide: async (id, s) => void sizeGuides.set(id, s),
+		getCouponPopup: async (id) => couponPopups.get(id) ?? null,
+		saveCouponPopup: async (id, s) => void couponPopups.set(id, s),
 		deleteStore: async (id) => {
+			couponPopups.delete(id);
 			faqs.delete(id);
 			sizeGuides.delete(id);
 			freeShipping.delete(id);
@@ -408,6 +413,78 @@ describe("configuración del banner", () => {
 	});
 });
 
+describe("configuración del popup", () => {
+	afterEach(() => vi.useRealTimers());
+
+	const valid = {
+		enabled: "on",
+		title: "10% en tu primera compra",
+		message: "",
+		coupon: "HOLA10",
+		endsAt: "2027-01-10T23:59",
+		delaySeconds: "0",
+	};
+	const savePopup = async (changes: Record<string, string> = {}) => {
+		vi.useFakeTimers({ now: new Date("2027-01-01T12:00:00Z") });
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const path = "/config/popup";
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			path,
+		);
+		return {
+			response,
+			published: async () => (await publicConfig()).couponPopup,
+			page: await (await app.request(path, { headers: { cookie } })).text(),
+		};
+	};
+
+	it("publica el cupón hasta la fecha de fin", async () => {
+		const { response, published, page } = await savePopup();
+		expect(response.headers.get("location")).toBe("/config/popup?saved=1");
+		expect(await published()).toEqual({
+			title: "10% en tu primera compra",
+			message: "",
+			coupon: "HOLA10",
+			endsAt: "2027-01-11T02:59:00.000Z",
+			delaySeconds: 0,
+		});
+		expect(page).toContain('value="2027-01-10T23:59"');
+		vi.setSystemTime(new Date("2027-01-11T02:59:00Z"));
+		expect(await published()).toBeNull();
+	});
+
+	it("se puede guardar apagado y sin cupón, pero no se publica", async () => {
+		const { response, published } = await savePopup({
+			enabled: "",
+			coupon: "",
+		});
+		expect(response.status).toBe(303);
+		expect(await published()).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["un título vacío", { title: " " }],
+		["un título largo", { title: "a".repeat(51) }],
+		["un texto largo", { message: "a".repeat(141) }],
+		["activarlo sin cupón", { coupon: "" }],
+		["un cupón con espacios", { coupon: "HOLA 10" }],
+		["una fecha que ya pasó", { endsAt: "2027-01-01T09:00" }],
+		["una fecha inexistente", { endsAt: "2027-02-31T10:00" }],
+		["una espera vacía", { delaySeconds: "" }],
+		["una espera larga", { delaySeconds: "61" }],
+		["una espera con decimales", { delaySeconds: "1.5" }],
+	])("rechaza %s", async (_, changes) => {
+		const { response, published } = await savePopup(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect(await published()).toBeNull();
+	});
+});
+
 describe("configuración de envío gratis", () => {
 	const valid = {
 		enabled: "on",
@@ -754,7 +831,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 		await repository.saveSizeGuide(storeId, sizes);
 		expect(await repository.getSizeGuide(storeId)).toEqual(sizes);
 
+		const popup = {
+			enabled: true,
+			title: "Un cupón para vos",
+			message: "",
+			coupon: "HOLA10",
+			endsAt: "2027-01-11T02:59:00.000Z",
+			delaySeconds: 5,
+		};
+		await repository.saveCouponPopup(storeId, popup);
+		expect(await repository.getCouponPopup(storeId)).toEqual(popup);
+		await repository.saveCouponPopup(storeId, { ...popup, endsAt: null });
+		expect(await repository.getCouponPopup(storeId)).toEqual({
+			...popup,
+			endsAt: null,
+		});
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getCouponPopup(storeId)).toBeNull();
 		expect(await repository.getFaq(storeId)).toBeNull();
 		expect(await repository.getSizeGuide(storeId)).toBeNull();
 		expect(await repository.getFreeShipping(storeId)).toBeNull();

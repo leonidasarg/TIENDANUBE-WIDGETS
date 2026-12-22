@@ -58,7 +58,7 @@ export function countdownBannerForm(
 	};
 }
 
-export const hasEnded = ({ endsAt }: CountdownBannerConfig) =>
+export const hasEnded = ({ endsAt }: { endsAt: string | null }) =>
 	endsAt !== null && Date.parse(endsAt) <= Date.now();
 
 export function parseCountdownBannerForm(
@@ -94,10 +94,11 @@ export function parseCountdownBannerForm(
 const isPlacement = (value: string): value is BannerPlacement =>
 	["bar", "product", "both"].includes(value);
 
-const toLocal = (date: Date) =>
+/** Argentine time, as `2027-01-10T23:59`. */
+export const toLocal = (date: Date) =>
 	new Date(date.getTime() + UTC_OFFSET_MS).toISOString().slice(0, 16);
 
-function parseLocal(value: string): string | null {
+export function parseLocal(value: string): string | null {
 	if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
 	const date = new Date(`${value}:00${UTC_OFFSET}`);
 	// Dates such as February 31 roll over to another day.

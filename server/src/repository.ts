@@ -6,6 +6,7 @@ import type { CouponPopupSettings } from "./popup.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
 import type { FreeShippingSettings } from "./shipping.ts";
 import type { SizeGuideSettings } from "./sizes.ts";
+import type { VideoSliderSettings } from "./videos.ts";
 
 export type Installation = {
 	storeId: string;
@@ -44,6 +45,11 @@ export interface Repository {
 	saveCouponPopup(
 		storeId: string,
 		settings: CouponPopupSettings,
+	): Promise<void>;
+	getVideoSlider(storeId: string): Promise<VideoSliderSettings | null>;
+	saveVideoSlider(
+		storeId: string,
+		settings: VideoSliderSettings,
 	): Promise<void>;
 	/** Removes the installation and every setting of the store. */
 	deleteStore(storeId: string): Promise<void>;
@@ -120,6 +126,16 @@ const SCHEMA = `
 		coupon text not null,
 		ends_at timestamptz,
 		delay_seconds integer not null check (delay_seconds between 0 and 60),
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.video_sliders (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		title text not null,
+		format text not null check (format in ('horizontal', 'vertical')),
+		position text not null check (position in ('top', 'bottom')),
+		videos jsonb not null,
 		updated_at timestamptz not null default now()
 	);
 `;
@@ -357,6 +373,43 @@ export async function createPostgresRepository(
 					coupon = excluded.coupon,
 					ends_at = excluded.ends_at,
 					delay_seconds = excluded.delay_seconds,
+					updated_at = now()
+			`;
+		},
+
+		async getVideoSlider(storeId) {
+			const [row] = await sql`
+				select enabled, title, format, position, videos
+				from widgets.video_sliders
+				where store_id = ${storeId}
+			`;
+			if (!row) return null;
+			return {
+				enabled: row.enabled,
+				title: row.title,
+				format: row.format,
+				position: row.position,
+				videos: row.videos,
+			};
+		},
+
+		async saveVideoSlider(
+			storeId,
+			{ enabled, title, format, position, videos },
+		) {
+			await sql`
+				insert into widgets.video_sliders
+					(store_id, enabled, title, format, position, videos)
+				values (
+					${storeId}, ${enabled}, ${title}, ${format}, ${position},
+					${sql.json(videos)}
+				)
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					title = excluded.title,
+					format = excluded.format,
+					position = excluded.position,
+					videos = excluded.videos,
 					updated_at = now()
 			`;
 		},

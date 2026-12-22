@@ -8,6 +8,7 @@ import { startCouponPopup } from "./popup/widget.tsx";
 import { startQuantityPromo } from "./quantity/widget.tsx";
 import { startFreeShipping } from "./shipping/widget.tsx";
 import { startSizeGuide } from "./sizes/widget.tsx";
+import { startVideoSlider } from "./videos/widget.tsx";
 
 /** Replaced at build time, see tsup.config.js. */
 declare const __SERVER_URL__: string;
@@ -44,6 +45,10 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ couponPopup }) => couponPopup),
 	);
+	startVideoSlider(
+		nube,
+		config.then(({ videoSlider }) => videoSlider),
+	);
 }
 
 async function fetchConfig(storeId: number): Promise<WidgetConfig> {
@@ -62,6 +67,7 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 			faq: null,
 			sizeGuide: null,
 			couponPopup: null,
+			videoSlider: null,
 		};
 	}
 }

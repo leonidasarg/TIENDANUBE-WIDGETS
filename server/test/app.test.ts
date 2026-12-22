@@ -22,6 +22,7 @@ import {
 } from "../src/repository.ts";
 import type { FreeShippingSettings } from "../src/shipping.ts";
 import type { SizeGuideSettings } from "../src/sizes.ts";
+import type { VideoSliderSettings } from "../src/videos.ts";
 
 const env = {
 	appId: "123",
@@ -40,6 +41,7 @@ function createMemoryRepository() {
 	const faqs = new Map<string, FaqSettings>();
 	const sizeGuides = new Map<string, SizeGuideSettings>();
 	const couponPopups = new Map<string, CouponPopupSettings>();
+	const videoSliders = new Map<string, VideoSliderSettings>();
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -57,7 +59,10 @@ function createMemoryRepository() {
 		saveSizeGuide: async (id, s) => void sizeGuides.set(id, s),
 		getCouponPopup: async (id) => couponPopups.get(id) ?? null,
 		saveCouponPopup: async (id, s) => void couponPopups.set(id, s),
+		getVideoSlider: async (id) => videoSliders.get(id) ?? null,
+		saveVideoSlider: async (id, s) => void videoSliders.set(id, s),
 		deleteStore: async (id) => {
+			videoSliders.delete(id);
 			couponPopups.delete(id);
 			faqs.delete(id);
 			sizeGuides.delete(id);
@@ -485,6 +490,101 @@ describe("configuración del popup", () => {
 	});
 });
 
+describe("configuración del slider de videos", () => {
+	const valid = {
+		enabled: "on",
+		title: "Conocé la bodega",
+		format: "horizontal",
+		position: "bottom",
+		link0: "https://www.youtube.com/watch?v=YE7VzlLtp-4&t=10s",
+		title0: "La cosecha",
+		link2: "https://cdn.x.com/videos/bodega.mp4?v=2",
+		poster2: "https://cdn.x.com/bodega.jpg",
+	};
+	const saveVideos = async (changes: Record<string, string> = {}) => {
+		const { app, login, save, publicConfig } = setup();
+		const { cookie } = await login();
+		const path = "/config/videos";
+		const response = await save(
+			cookie,
+			{ ...valid, ...changes },
+			undefined,
+			path,
+		);
+		return {
+			response,
+			published: (await publicConfig()).videoSlider,
+			page: await (await app.request(path, { headers: { cookie } })).text(),
+		};
+	};
+
+	it("publica los videos en orden y los muestra al volver", async () => {
+		const { response, published, page } = await saveVideos();
+		expect(response.headers.get("location")).toBe("/config/videos?saved=1");
+		expect(published).toEqual({
+			title: "Conocé la bodega",
+			format: "horizontal",
+			position: "bottom",
+			videos: [
+				{ type: "youtube", id: "YE7VzlLtp-4", title: "La cosecha" },
+				{
+					type: "file",
+					src: "https://cdn.x.com/videos/bodega.mp4?v=2",
+					poster: "https://cdn.x.com/bodega.jpg",
+					title: "",
+				},
+			],
+		});
+		expect(page).toContain(
+			'value="https://www.youtube.com/watch?v=YE7VzlLtp-4"',
+		);
+		expect(page).toContain('value="https://cdn.x.com/videos/bodega.mp4?v=2"');
+		// Two videos and three places for more.
+		expect(page).toContain('name="link4"');
+		expect(page).not.toContain('name="link5"');
+	});
+
+	it.each([
+		"https://youtu.be/YE7VzlLtp-4?si=abc",
+		"youtube.com/shorts/YE7VzlLtp-4",
+		"https://m.youtube.com/watch?app=desktop&v=YE7VzlLtp-4",
+		"https://www.youtube.com/embed/YE7VzlLtp-4",
+		"https://www.youtube.com/live/YE7VzlLtp-4",
+	])("entiende el link %s", async (link0) => {
+		const { published } = await saveVideos({ link0 });
+		expect(published.videos[0].id).toBe("YE7VzlLtp-4");
+	});
+
+	it("no lo publica apagado", async () => {
+		const { response, published } = await saveVideos({ enabled: "" });
+		expect(response.status).toBe(303);
+		expect(published).toBeNull();
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["un canal de YouTube", { link0: "https://www.youtube.com/@bodega" }],
+		[
+			"un sitio parecido a YouTube",
+			{ link0: "https://noyoutube.com/watch?v=YE7VzlLtp-4" },
+		],
+		["un link de Instagram", { link0: "https://www.instagram.com/reel/abc/" }],
+		["un texto que no es un link", { link0: "mi video" }],
+		["un archivo sin https", { link2: "http://cdn.x.com/bodega.mp4" }],
+		["una portada sin https", { poster2: "http://cdn.x.com/bodega.jpg" }],
+		["un título sin video", { title1: "Falta el link" }],
+		["un video repetido", { link1: "https://youtu.be/YE7VzlLtp-4" }],
+		["un título largo", { title: "a".repeat(61) }],
+		["un formato desconocido", { format: "cuadrado" }],
+		["un lugar desconocido", { position: "medio" }],
+		["activarlo sin videos", { link0: "", title0: "", link2: "", poster2: "" }],
+	])("rechaza %s", async (_, changes) => {
+		const { response, published } = await saveVideos(changes);
+		expect(response.status).toBe(400);
+		expect(await response.text()).toContain('role="alert"');
+		expect(published).toBeNull();
+	});
+});
+
 describe("configuración de envío gratis", () => {
 	const valid = {
 		enabled: "on",
@@ -847,7 +947,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			endsAt: null,
 		});
 
+		const slider = {
+			enabled: true,
+			title: "",
+			format: "vertical",
+			position: "top",
+			videos: [
+				{ type: "youtube", id: "YE7VzlLtp-4", title: "Uno" },
+				{
+					type: "file",
+					src: "https://x.com/a.mp4",
+					poster: null,
+					title: "",
+				},
+			],
+		} satisfies VideoSliderSettings;
+		await repository.saveVideoSlider(storeId, slider);
+		await repository.saveVideoSlider(storeId, { ...slider, title: "Videos" });
+		expect(await repository.getVideoSlider(storeId)).toEqual({
+			...slider,
+			title: "Videos",
+		});
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getVideoSlider(storeId)).toBeNull();
 		expect(await repository.getCouponPopup(storeId)).toBeNull();
 		expect(await repository.getFaq(storeId)).toBeNull();
 		expect(await repository.getSizeGuide(storeId)).toBeNull();

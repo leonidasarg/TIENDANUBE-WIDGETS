@@ -1,5 +1,9 @@
 import type { Child } from "hono/jsx";
-import type { BannerPlacement } from "../../shared/widget-config.ts";
+import type {
+	BannerPlacement,
+	VideoFormat,
+	VideoPosition,
+} from "../../shared/widget-config.ts";
 import {
 	type CountdownBannerForm,
 	MAX_COUPON,
@@ -27,6 +31,11 @@ import {
 } from "./quantity.ts";
 import { type FreeShippingForm, MAX_SCOPE } from "./shipping.ts";
 import { MAX_NOTE, MAX_TITLE, type SizeGuideForm } from "./sizes.ts";
+import {
+	MAX_SLIDER_TITLE,
+	MAX_VIDEO_TITLE,
+	type VideoSliderForm,
+} from "./videos.ts";
 
 const CSS = `
 	:root { color-scheme: light; }
@@ -95,6 +104,7 @@ const WIDGETS = [
 	{ id: "faq", href: "/config/faq", name: "Preguntas frecuentes" },
 	{ id: "sizes", href: "/config/sizes", name: "Talles" },
 	{ id: "popup", href: "/config/popup", name: "Popup" },
+	{ id: "videos", href: "/config/videos", name: "Videos" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -789,6 +799,136 @@ export function CouponPopupPage({
 					aria-describedby="delay-help"
 				/>
 
+				<button type="submit">Guardar</button>
+			</form>
+		</Layout>
+	);
+}
+
+const VIDEO_FORMATS: [VideoFormat, string][] = [
+	["horizontal", "Horizontales, como los de YouTube"],
+	["vertical", "Verticales, como los Shorts"],
+];
+
+const VIDEO_POSITIONS: [VideoPosition, string][] = [
+	["bottom", "Abajo de todas las secciones"],
+	["top", "Arriba de todas las secciones"],
+];
+
+export function VideoSliderPage({
+	form,
+	saved = false,
+	error,
+}: {
+	form: VideoSliderForm;
+	saved?: boolean;
+	error?: string;
+}) {
+	return (
+		<Layout title="Slider de videos">
+			<WidgetNav current="videos" />
+			<h1>Slider de videos</h1>
+			<p>
+				Muestra varios videos en la página de inicio, uno al lado del otro, para
+				pasar con el dedo o con flechas. Se reproducen ahí mismo, con sonido, al
+				tocarlos.
+			</p>
+			<p>
+				Si querés mostrar un solo video, fijate antes si tu plantilla trae una
+				sección <b>Video</b>. Ipanema la tiene.
+			</p>
+			<Notices saved={saved} error={error} />
+			<form method="post" action="/config/videos">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={form.enabled} />
+					Mostrar en la tienda
+				</label>
+
+				<label for="title">Título (opcional)</label>
+				<p class="help" id="title-help">
+					Hasta {MAX_SLIDER_TITLE} caracteres.
+				</p>
+				<input
+					id="title"
+					class="field"
+					type="text"
+					name="title"
+					maxlength={MAX_SLIDER_TITLE}
+					value={form.title}
+					aria-describedby="title-help"
+				/>
+
+				<fieldset>
+					<legend>Formato de los videos</legend>
+					{VIDEO_FORMATS.map(([value, name]) => (
+						<label class="option" key={value}>
+							<input
+								type="radio"
+								name="format"
+								value={value}
+								checked={form.format === value}
+							/>
+							{name}
+						</label>
+					))}
+				</fieldset>
+
+				<fieldset>
+					<legend>Dónde se muestra en el inicio</legend>
+					{VIDEO_POSITIONS.map(([value, name]) => (
+						<label class="option" key={value}>
+							<input
+								type="radio"
+								name="position"
+								value={value}
+								checked={form.position === value}
+							/>
+							{name}
+						</label>
+					))}
+				</fieldset>
+
+				<p class="help">
+					Los videos de YouTube tienen que ser públicos o no listados. Los links
+					de Instagram, TikTok y Vimeo no se pueden mostrar. Para usar un
+					archivo propio, pegá un link https:// que termine en .mp4. Para borrar
+					un video, vaciá sus campos. Al guardar aparecen más lugares.
+				</p>
+				{form.videos.map((video, index) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed
+					<fieldset class="item" key={`video${index}`}>
+						<legend>Video {index + 1}</legend>
+						<label>
+							Link de YouTube o del archivo
+							<input
+								type="text"
+								inputmode="url"
+								name={`link${index}`}
+								autocomplete="off"
+								value={video.link}
+							/>
+						</label>
+						<label>
+							Título (opcional)
+							<input
+								type="text"
+								name={`title${index}`}
+								maxlength={MAX_VIDEO_TITLE}
+								value={video.title}
+							/>
+						</label>
+						<label>
+							Link de la portada (opcional, solo para archivos)
+							<input
+								type="text"
+								inputmode="url"
+								name={`poster${index}`}
+								autocomplete="off"
+								value={video.poster}
+							/>
+						</label>
+					</fieldset>
+				))}
 				<button type="submit">Guardar</button>
 			</form>
 		</Layout>

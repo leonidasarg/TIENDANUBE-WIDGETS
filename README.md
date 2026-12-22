@@ -11,6 +11,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Preguntas frecuentes | Preguntas que se abren al tocarlas, para todos los productos, una categoría o un producto | Debajo del cálculo de envío |
 | Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Arriba de las variantes |
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
+| Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo | Página de inicio, arriba o abajo de las secciones |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
 
@@ -23,6 +24,8 @@ El widget de envío gratis anuncia el que la tienda crea en Tiendanube (**Descue
 Las preguntas frecuentes y los talles eligen los productos por nombre de categoría (sin distinguir mayúsculas ni acentos) o por link. En los talles gana la tabla del producto, después la de su categoría y después la general. Ipanema ya trae una sección de preguntas frecuentes y un link a una guía de talles, los mismos para todos los productos: conviene usar una cosa o la otra.
 
 El popup recuerda en el navegador que ya se mostró, por 4 horas desde la última página abierta, así no se repite en cada pestaña. Si el navegador no deja guardar ese dato, no aparece. No pide ni guarda datos de los clientes. El cupón se crea aparte, en Tiendanube.
+
+El slider de videos usa los componentes `Carousel` y `Video` de NubeSDK. Carga los reproductores recién cuando el cliente llega al slider, y solo los de los videos a la vista: al pasar de video, el anterior se detiene. Los videos se cargan por link, porque la app no guarda archivos. Instagram, TikTok y Vimeo no tienen reproductor en NubeSDK. Ipanema ya trae una sección "Video": para mostrar uno solo, alcanza con esa.
 
 ## Partes
 

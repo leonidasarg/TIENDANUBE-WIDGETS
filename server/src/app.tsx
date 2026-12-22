@@ -26,6 +26,7 @@ import {
 	MessagePage,
 	QuantityPromoPage,
 	SizeGuidePage,
+	VideoSliderPage,
 } from "./pages.tsx";
 import {
 	DEFAULT_COUPON_POPUP,
@@ -53,6 +54,12 @@ import {
 	sizeGuideForm,
 } from "./sizes.ts";
 import { authorizeUrl, exchangeCode } from "./tiendanube.ts";
+import {
+	DEFAULT_VIDEO_SLIDER,
+	parseVideoSliderForm,
+	readVideoSliderForm,
+	videoSliderForm,
+} from "./videos.ts";
 
 const STATE_COOKIE = "oauth_state";
 const SESSION_COOKIE = "session";
@@ -94,6 +101,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			faq,
 			sizeGuide,
 			couponPopup,
+			videoSlider,
 		] = await Promise.all([
 			repository.getInstallments(storeId),
 			repository.getQuantityPromo(storeId),
@@ -102,6 +110,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			repository.getFaq(storeId),
 			repository.getSizeGuide(storeId),
 			repository.getCouponPopup(storeId),
+			repository.getVideoSlider(storeId),
 		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
@@ -143,6 +152,14 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 							delaySeconds: couponPopup.delaySeconds,
 						}
 					: null,
+			videoSlider: videoSlider?.enabled
+				? {
+						title: videoSlider.title,
+						format: videoSlider.format,
+						position: videoSlider.position,
+						videos: videoSlider.videos,
+					}
+				: null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
@@ -458,6 +475,30 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		}
 		await repository.saveCouponPopup(storeId, result.settings);
 		return c.redirect("/config/popup?saved=1", 303);
+	});
+
+	admin.get("/config/videos", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const settings = await repository.getVideoSlider(storeId);
+		return c.html(
+			<VideoSliderPage
+				form={videoSliderForm(settings ?? DEFAULT_VIDEO_SLIDER)}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/videos", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const form = readVideoSliderForm(await c.req.parseBody());
+		const result = parseVideoSliderForm(form);
+		if ("error" in result) {
+			return c.html(<VideoSliderPage form={form} error={result.error} />, 400);
+		}
+		await repository.saveVideoSlider(storeId, result.settings);
+		return c.redirect("/config/videos?saved=1", 303);
 	});
 
 	app.route("/", admin);

@@ -6,6 +6,7 @@ import { startFaq } from "./faq/widget.tsx";
 import { startInstallments } from "./installments/widget.tsx";
 import { startCouponPopup } from "./popup/widget.tsx";
 import { startQuantityPromo } from "./quantity/widget.tsx";
+import { startReviews } from "./reviews/widget.tsx";
 import { startFreeShipping } from "./shipping/widget.tsx";
 import { startSizeGuide } from "./sizes/widget.tsx";
 import { startVideoSlider } from "./videos/widget.tsx";
@@ -45,6 +46,13 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ couponPopup }) => couponPopup),
 	);
+	// Before the videos: both can use `before_footer`, on different pages, and
+	// this one has to leave it free first.
+	startReviews(
+		nube,
+		config.then(({ reviews }) => reviews),
+		__SERVER_URL__,
+	);
 	startVideoSlider(
 		nube,
 		config.then(({ videoSlider }) => videoSlider),
@@ -68,6 +76,7 @@ async function fetchConfig(storeId: number): Promise<WidgetConfig> {
 			sizeGuide: null,
 			couponPopup: null,
 			videoSlider: null,
+			reviews: null,
 		};
 	}
 }

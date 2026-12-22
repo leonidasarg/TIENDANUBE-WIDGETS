@@ -104,6 +104,29 @@ export type VideoSliderConfig = {
 	videos: SliderVideo[];
 };
 
+export type ReviewsConfig = {
+	/** Whether the product page has the form to write a review. */
+	acceptNew: boolean;
+};
+
+export type ProductReview = {
+	author: string;
+	/** From 1 to 5. */
+	rating: number;
+	comment: string;
+	/** ISO date. */
+	createdAt: string;
+};
+
+/** The published reviews of a product. */
+export type ProductReviews = {
+	/** Over every published review, not only the ones in the list. */
+	average: number;
+	count: number;
+	/** The newest ones. */
+	reviews: ProductReview[];
+};
+
 /** Each widget is `null` while it is off or not configured. */
 export type WidgetConfig = {
 	installments: InstallmentsConfig | null;
@@ -114,4 +137,5 @@ export type WidgetConfig = {
 	sizeGuide: SizeGuideConfig | null;
 	couponPopup: CouponPopupConfig | null;
 	videoSlider: VideoSliderConfig | null;
+	reviews: ReviewsConfig | null;
 };

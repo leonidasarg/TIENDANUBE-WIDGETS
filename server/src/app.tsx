@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { csrf } from "hono/csrf";
@@ -25,6 +26,7 @@ import {
 	InstallmentsPage,
 	MessagePage,
 	QuantityPromoPage,
+	ReviewsPage,
 	SizeGuidePage,
 	VideoSliderPage,
 } from "./pages.tsx";
@@ -40,7 +42,15 @@ import {
 	quantityPromoForm,
 	readQuantityPromoForm,
 } from "./quantity.ts";
+import { createRateLimit } from "./rate-limit.ts";
 import type { Repository } from "./repository.ts";
+import {
+	ADMIN_PAGE_REVIEWS,
+	DEFAULT_REVIEWS,
+	emailKey,
+	parseReview,
+	readReviewSettings,
+} from "./reviews.ts";
 import {
 	DEFAULT_FREE_SHIPPING,
 	freeShippingForm,
@@ -65,6 +75,9 @@ const STATE_COOKIE = "oauth_state";
 const SESSION_COOKIE = "session";
 const STATE_SECONDS = 10 * 60;
 const SESSION_SECONDS = 8 * 60 * 60;
+const HOUR_MS = 60 * 60 * 1000;
+/** Reviews one address can send per hour. A shared network needs a few. */
+const REVIEWS_PER_HOUR = 5;
 
 export type AppOptions = {
 	env: Omit<Env, "port" | "databaseUrl">;
@@ -80,6 +93,11 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		secure: env.publicUrl.startsWith("https:"),
 		path: "/",
 	} as const;
+
+	const withinReviewLimit = createRateLimit({
+		max: REVIEWS_PER_HOUR,
+		windowMs: HOUR_MS,
+	});
 
 	app.onError((error, c) => {
 		if (error instanceof HTTPException) return error.getResponse();
@@ -102,6 +120,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			sizeGuide,
 			couponPopup,
 			videoSlider,
+			reviews,
 		] = await Promise.all([
 			repository.getInstallments(storeId),
 			repository.getQuantityPromo(storeId),
@@ -111,6 +130,7 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 			repository.getSizeGuide(storeId),
 			repository.getCouponPopup(storeId),
 			repository.getVideoSlider(storeId),
+			repository.getReviewSettings(storeId),
 		]);
 		const config: WidgetConfig = {
 			installments: installments?.enabled
@@ -160,10 +180,54 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 						videos: videoSlider.videos,
 					}
 				: null,
+			reviews: reviews?.enabled ? { acceptNew: reviews.acceptNew } : null,
 		};
 		c.header("Cache-Control", "public, max-age=60");
 		return c.json(config);
 	});
+
+	app.get(
+		"/widget/reviews/:storeId{[0-9]{1,18}}/:productId{[0-9]{1,18}}",
+		cors(),
+		async (c) => {
+			const { storeId, productId } = c.req.param();
+			const settings = await repository.getReviewSettings(storeId);
+			if (!settings?.enabled) return c.json({ error: "No disponible" }, 404);
+			c.header("Cache-Control", "public, max-age=60");
+			return c.json(await repository.getProductReviews(storeId, productId));
+		},
+	);
+
+	// Open to anyone, so nothing sent here shows until the store approves it.
+	app.post(
+		"/widget/reviews/:storeId{[0-9]{1,18}}",
+		cors(),
+		bodyLimit({ maxSize: 16 * 1024 }),
+		async (c) => {
+			const storeId = c.req.param("storeId");
+			const settings = await repository.getReviewSettings(storeId);
+			if (!settings?.enabled || !settings.acceptNew) {
+				return c.json({ error: "La tienda no recibe reseñas ahora." }, 404);
+			}
+			const result = parseReview(await c.req.parseBody(), (email) =>
+				emailKey(storeId, email, env.tokenEncryptionKey),
+			);
+			if ("error" in result) return c.json(result, 400);
+			if (!withinReviewLimit(clientAddress(c))) {
+				return c.json(
+					{ error: "Enviaste varias reseñas seguidas. Probá en una hora." },
+					429,
+				);
+			}
+			if (!(await repository.addReview(storeId, result.review))) {
+				return c.json(
+					{ error: "La tienda no recibe más reseñas por ahora." },
+					429,
+				);
+			}
+			return c.json({ ok: true }, 202);
+		},
+	);
 
 	// --- Privacy webhooks required by Tiendanube ---
 
@@ -173,7 +237,10 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		if (!isValidWebhookSignature(rawBody, signature, env.clientSecret)) {
 			return null;
 		}
-		return JSON.parse(rawBody) as { store_id?: unknown };
+		return JSON.parse(rawBody) as {
+			store_id?: unknown;
+			customer?: { id?: unknown; email?: unknown } | null;
+		};
 	};
 
 	app.post("/webhooks/store-redact", async (c) => {
@@ -185,13 +252,40 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		return c.body(null, 200);
 	});
 
-	// The app keeps no customer data, so there is nothing to erase or report.
-	for (const path of ["customers-redact", "customers-data-request"]) {
-		app.post(`/webhooks/${path}`, async (c) => {
-			const payload = await verifiedWebhook(c);
-			return payload ? c.body(null, 200) : c.text("Firma inválida", 401);
-		});
-	}
+	/** Reviews are the only customer data, and the email is how to find them. */
+	const reviewsOwner = (
+		payload: NonNullable<Awaited<ReturnType<typeof verifiedWebhook>>>,
+	) => {
+		const storeId = String(payload.store_id ?? "");
+		const email = payload.customer?.email;
+		if (!/^\d+$/.test(storeId) || typeof email !== "string" || !email.trim()) {
+			return null;
+		}
+		return { storeId, key: emailKey(storeId, email, env.tokenEncryptionKey) };
+	};
+
+	app.post("/webhooks/customers-redact", async (c) => {
+		const payload = await verifiedWebhook(c);
+		if (!payload) return c.text("Firma inválida", 401);
+		const owner = reviewsOwner(payload);
+		if (owner) await repository.deleteCustomerReviews(owner.storeId, owner.key);
+		return c.body(null, 200);
+	});
+
+	// The store answers the customer: the reviews page shows what to send.
+	app.post("/webhooks/customers-data-request", async (c) => {
+		const payload = await verifiedWebhook(c);
+		if (!payload) return c.text("Firma inválida", 401);
+		const owner = reviewsOwner(payload);
+		if (owner) {
+			await repository.requestCustomerReviews(
+				owner.storeId,
+				owner.key,
+				String(payload.customer?.id ?? "sin número"),
+			);
+		}
+		return c.body(null, 200);
+	});
 
 	// --- Admin: login with Tiendanube and widget settings ---
 
@@ -501,6 +595,75 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		return c.redirect("/config/videos?saved=1", 303);
 	});
 
+	admin.get("/config/reviews", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return c.redirect("/auth/start");
+		const page = Math.min(
+			Math.max(Math.trunc(Number(c.req.query("page"))) || 1, 1),
+			100_000,
+		);
+		const [settings, pending, published, requested] = await Promise.all([
+			repository.getReviewSettings(storeId),
+			repository.getPendingReviews(storeId),
+			repository.getPublishedReviews(storeId, page),
+			repository.getRequestedReviews(storeId),
+		]);
+		return c.html(
+			<ReviewsPage
+				settings={settings ?? DEFAULT_REVIEWS}
+				pending={pending}
+				published={published.reviews}
+				total={published.total}
+				page={page}
+				pages={Math.ceil(published.total / ADMIN_PAGE_REVIEWS)}
+				requested={requested}
+				saved={c.req.query("saved") === "1"}
+			/>,
+		);
+	});
+
+	admin.post("/config/reviews", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		await repository.saveReviewSettings(
+			storeId,
+			readReviewSettings(await c.req.parseBody()),
+		);
+		return c.redirect("/config/reviews?saved=1", 303);
+	});
+
+	admin.post("/config/reviews/:id{[0-9]{1,18}}", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const id = c.req.param("id");
+		const { action } = await c.req.parseBody();
+		if (action === "publish" || action === "hide") {
+			await repository.setReviewPublished(storeId, id, action === "publish");
+		} else if (action === "delete") {
+			await repository.deleteReview(storeId, id);
+		} else {
+			return c.text("Acción desconocida", 400);
+		}
+		return c.redirect("/config/reviews?saved=1", 303);
+	});
+
+	admin.post("/config/reviews/data-request", async (c) => {
+		const storeId = await sessionStoreId(c);
+		if (!storeId) return sessionExpired(c);
+		const { customer } = await c.req.parseBody();
+		await repository.closeDataRequest(storeId, String(customer ?? ""));
+		return c.redirect("/config/reviews?saved=1", 303);
+	});
+
 	app.route("/", admin);
 	return app;
 }
+
+/**
+ * Render is behind Cloudflare, which sets the first header. A visitor may forge
+ * the second one, so the limit of pending reviews does not depend on this.
+ */
+const clientAddress = (c: Context) =>
+	c.req.header("cf-connecting-ip") ??
+	c.req.header("x-forwarded-for")?.split(",")[0].trim() ??
+	"unknown";

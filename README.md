@@ -12,6 +12,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Arriba de las variantes |
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
 | Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo | Página de inicio, arriba o abajo de las secciones |
+| Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o del pie si no hay |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.
 
@@ -26,6 +27,8 @@ Las preguntas frecuentes y los talles eligen los productos por nombre de categor
 El popup recuerda en el navegador que ya se mostró, por 4 horas desde la última página abierta, así no se repite en cada pestaña. Si el navegador no deja guardar ese dato, no aparece. No pide ni guarda datos de los clientes. El cupón se crea aparte, en Tiendanube.
 
 El slider de videos usa los componentes `Carousel` y `Video` de NubeSDK. Carga los reproductores recién cuando el cliente llega al slider, y solo los de los videos a la vista: al pasar de video, el anterior se detiene. Los videos se cargan por link, porque la app no guarda archivos. Instagram, TikTok y Vimeo no tienen reproductor en NubeSDK. Ipanema ya trae una sección "Video": para mostrar uno solo, alcanza con esa.
+
+Las reseñas llegan por un formulario abierto a cualquiera, así que ninguna se publica sin aprobación en `/config/reviews`. Además se acepta una por producto y email, 5 por hora desde la misma dirección IP, sin links, y hasta 200 sin revisar por tienda. La app no comprueba la compra: eso necesita permiso para leer pedidos y reinstalar la app.
 
 ## Partes
 
@@ -69,4 +72,7 @@ Permisos: **Scripts** y **Productos (solo lectura)**. Cambiarlos después obliga
 
 - El Client Secret y las claves van solo como variables de entorno.
 - El token de cada tienda se guarda cifrado (AES-256-GCM).
-- La app no guarda datos de compradores. `store/redact` borra todo lo de la tienda.
+- `store/redact` borra todo lo de la tienda.
+- De los compradores, la app guarda solo sus reseñas: nombre, puntaje, texto, producto, fecha y una clave derivada del email (HMAC), nunca el email. La dirección IP se usa en memoria para el límite por hora y no se guarda.
+- `customers/redact` borra las reseñas de ese email. `customers/data_request` las muestra en `/config/reviews`, para que la tienda se las mande al cliente.
+- La clave del email depende de `TOKEN_ENCRYPTION_KEY`. Si se cambia, los pedidos de privacidad dejan de encontrar las reseñas anteriores, y hay que borrarlas a mano.

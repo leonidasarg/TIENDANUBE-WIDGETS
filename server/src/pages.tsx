@@ -29,6 +29,7 @@ import {
 	MIN_QUANTITY,
 	type QuantityPromoForm,
 } from "./quantity.ts";
+import type { ReviewSettings, StoredReview } from "./reviews.ts";
 import { type FreeShippingForm, MAX_SCOPE } from "./shipping.ts";
 import { MAX_NOTE, MAX_TITLE, type SizeGuideForm } from "./sizes.ts";
 import {
@@ -77,6 +78,19 @@ const CSS = `
 	.short { min-height: 60px; }
 	.cells { min-height: 150px; font: 14px/1.6 ui-monospace, monospace; white-space: pre; overflow-x: auto; }
 	li { margin-bottom: 6px; }
+	h2 { margin: 36px 0 8px; font-size: 20px; line-height: 1.3; }
+	.review { margin-top: 16px; padding: 16px 20px; background: #fff; border: 1px solid #dfe2e8; border-radius: 12px; }
+	.review p { margin: 0 0 6px; overflow-wrap: anywhere; }
+	.review .comment { white-space: pre-line; }
+	.review form { margin: 0; padding: 0; border: 0; }
+	.stars { color: #8a5300; letter-spacing: 2px; }
+	.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 12px; }
+	button.plain { color: #0050c3; background: #fff; box-shadow: inset 0 0 0 1px #0050c3; }
+	button.plain:hover { background: #eaf1fd; }
+	button.danger { margin-top: 8px; background: #a31515; }
+	button.danger:hover { background: #7f1010; }
+	summary { padding: 11px 4px; font-weight: 600; color: #a31515; cursor: pointer; }
+	.pages { display: flex; gap: 20px; margin-top: 16px; }
 	@media (max-width: 480px) { .tier { grid-template-columns: 1fr 1fr; } .tier label:last-child { grid-column: 1 / -1; } }
 `;
 
@@ -105,6 +119,7 @@ const WIDGETS = [
 	{ id: "sizes", href: "/config/sizes", name: "Talles" },
 	{ id: "popup", href: "/config/popup", name: "Popup" },
 	{ id: "videos", href: "/config/videos", name: "Videos" },
+	{ id: "reviews", href: "/config/reviews", name: "Reseñas" },
 ] as const;
 
 function WidgetNav({ current }: { current: (typeof WIDGETS)[number]["id"] }) {
@@ -931,6 +946,170 @@ export function VideoSliderPage({
 				))}
 				<button type="submit">Guardar</button>
 			</form>
+		</Layout>
+	);
+}
+
+/** Such as "22/12/2026", in Argentine time (UTC-3 all year round). */
+const reviewDate = (createdAt: string) =>
+	new Date(Date.parse(createdAt) - 3 * 3_600_000)
+		.toISOString()
+		.slice(0, 10)
+		.split("-")
+		.reverse()
+		.join("/");
+
+function ReviewItem({
+	review,
+	children,
+}: { review: StoredReview; children?: Child }) {
+	const { productName, author, rating, comment, createdAt } = review;
+	return (
+		<article class="review">
+			<p>
+				<b>{productName}</b>
+			</p>
+			<p>
+				<span class="stars" role="img" aria-label={`${rating} de 5 estrellas`}>
+					{"★".repeat(rating)}
+					{"☆".repeat(5 - rating)}
+				</span>{" "}
+				{author}, {reviewDate(createdAt)}
+			</p>
+			<p class="comment">{comment}</p>
+			{children}
+		</article>
+	);
+}
+
+function ReviewActions({ review }: { review: StoredReview }) {
+	const action = `/config/reviews/${review.id}`;
+	return (
+		<div class="actions">
+			<form method="post" action={action}>
+				{review.published ? (
+					<button class="plain" type="submit" name="action" value="hide">
+						Ocultar
+					</button>
+				) : (
+					<button type="submit" name="action" value="publish">
+						Publicar
+					</button>
+				)}
+			</form>
+			<details>
+				<summary>Borrar</summary>
+				<form method="post" action={action}>
+					<button class="danger" type="submit" name="action" value="delete">
+						Sí, borrar para siempre
+					</button>
+				</form>
+			</details>
+		</div>
+	);
+}
+
+export function ReviewsPage({
+	settings,
+	pending,
+	published,
+	total,
+	page,
+	pages,
+	requested,
+	saved = false,
+}: {
+	settings: ReviewSettings;
+	pending: StoredReview[];
+	/** The current page of the published ones. */
+	published: StoredReview[];
+	total: number;
+	page: number;
+	pages: number;
+	/** Reviews of customers who asked for their data. */
+	requested: StoredReview[];
+	saved?: boolean;
+}) {
+	const customers = [
+		...new Set(requested.map((review) => review.dataRequestCustomer ?? "")),
+	];
+	return (
+		<Layout title="Reseñas de clientes">
+			<WidgetNav current="reviews" />
+			<h1>Reseñas de clientes</h1>
+			<p>
+				Muestra en cada producto las estrellas y las opiniones de tus clientes,
+				con un formulario para dejar la suya. Ninguna se publica hasta que la
+				apruebes acá.
+			</p>
+			<p>
+				La app no comprueba si la persona compró el producto. Publicá también
+				las críticas: si solo aparecen las buenas, las estrellas engañan a quien
+				compra.
+			</p>
+			<Notices saved={saved} />
+
+			{customers.map((customer) => (
+				<section key={customer}>
+					<h2>Un cliente pidió sus datos</h2>
+					<p>
+						Es el cliente {customer} de Tiendanube. Mandale una copia de lo que
+						escribió, que es todo lo que la app guarda de esa persona, junto con
+						una clave que reemplaza a su email.
+					</p>
+					{requested
+						.filter((review) => review.dataRequestCustomer === customer)
+						.map((review) => (
+							<ReviewItem key={review.id} review={review} />
+						))}
+					<form method="post" action="/config/reviews/data-request">
+						<input type="hidden" name="customer" value={customer} />
+						<button type="submit">Ya se los mandé</button>
+					</form>
+				</section>
+			))}
+
+			<form method="post" action="/config/reviews">
+				<label class="check">
+					<input type="checkbox" name="enabled" checked={settings.enabled} />
+					Mostrar en la tienda
+				</label>
+				<label class="check">
+					<input
+						type="checkbox"
+						name="acceptNew"
+						checked={settings.acceptNew}
+					/>
+					Recibir reseñas nuevas
+				</label>
+				<button type="submit">Guardar</button>
+			</form>
+
+			<h2>Para revisar ({pending.length})</h2>
+			{pending.length === 0 && <p>No hay reseñas esperando.</p>}
+			{pending.map((review) => (
+				<ReviewItem key={review.id} review={review}>
+					<ReviewActions review={review} />
+				</ReviewItem>
+			))}
+
+			<h2>Publicadas ({total})</h2>
+			{total === 0 && <p>Todavía no publicaste ninguna.</p>}
+			{published.map((review) => (
+				<ReviewItem key={review.id} review={review}>
+					<ReviewActions review={review} />
+				</ReviewItem>
+			))}
+			{pages > 1 && (
+				<nav class="pages" aria-label="Páginas de reseñas publicadas">
+					{page > 1 && (
+						<a href={`/config/reviews?page=${page - 1}`}>Más nuevas</a>
+					)}
+					{page < pages && (
+						<a href={`/config/reviews?page=${page + 1}`}>Más viejas</a>
+					)}
+				</nav>
+			)}
 		</Layout>
 	);
 }

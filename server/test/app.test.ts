@@ -20,6 +20,12 @@ import {
 	type Repository,
 	createPostgresRepository,
 } from "../src/repository.ts";
+import {
+	MAX_PENDING,
+	type NewReview,
+	type ReviewSettings,
+	type StoredReview,
+} from "../src/reviews.ts";
 import type { FreeShippingSettings } from "../src/shipping.ts";
 import type { SizeGuideSettings } from "../src/sizes.ts";
 import type { VideoSliderSettings } from "../src/videos.ts";
@@ -32,6 +38,8 @@ const env = {
 	tokenEncryptionKey: Buffer.alloc(32, 7),
 };
 
+type MemoryReview = NewReview & StoredReview & { storeId: string };
+
 function createMemoryRepository() {
 	const stores = new Map<string, Installation>();
 	const installments = new Map<string, InstallmentsSettings>();
@@ -42,6 +50,10 @@ function createMemoryRepository() {
 	const sizeGuides = new Map<string, SizeGuideSettings>();
 	const couponPopups = new Map<string, CouponPopupSettings>();
 	const videoSliders = new Map<string, VideoSliderSettings>();
+	const reviewSettings = new Map<string, ReviewSettings>();
+	const reviews = new Map<string, MemoryReview>();
+	const reviewsOf = (storeId: string) =>
+		[...reviews.values()].filter((review) => review.storeId === storeId);
 	const repository: Repository = {
 		saveInstallation: async (i) => void stores.set(i.storeId, i),
 		hasInstallation: async (id) => stores.has(id),
@@ -61,7 +73,77 @@ function createMemoryRepository() {
 		saveCouponPopup: async (id, s) => void couponPopups.set(id, s),
 		getVideoSlider: async (id) => videoSliders.get(id) ?? null,
 		saveVideoSlider: async (id, s) => void videoSliders.set(id, s),
+		getReviewSettings: async (id) => reviewSettings.get(id) ?? null,
+		saveReviewSettings: async (id, s) => void reviewSettings.set(id, s),
+		addReview: async (storeId, review) => {
+			const pending = reviewsOf(storeId).filter((r) => !r.published);
+			if (pending.length >= MAX_PENDING) return false;
+			const same = reviewsOf(storeId).some(
+				(r) =>
+					r.productId === review.productId && r.emailKey === review.emailKey,
+			);
+			const id = String(reviews.size + 1);
+			if (!same) {
+				reviews.set(id, {
+					...review,
+					id,
+					storeId,
+					published: false,
+					createdAt: "2026-12-22T15:00:00.000Z",
+					dataRequestCustomer: null,
+				});
+			}
+			return true;
+		},
+		getProductReviews: async (storeId, productId) => {
+			const found = reviewsOf(storeId).filter(
+				(r) => r.published && r.productId === productId,
+			);
+			return {
+				average:
+					found.reduce((sum, r) => sum + r.rating, 0) / (found.length || 1),
+				count: found.length,
+				reviews: found.map(({ author, rating, comment, createdAt }) => ({
+					author,
+					rating,
+					comment,
+					createdAt,
+				})),
+			};
+		},
+		getPendingReviews: async (storeId) =>
+			reviewsOf(storeId).filter((r) => !r.published),
+		getPublishedReviews: async (storeId) => {
+			const found = reviewsOf(storeId).filter((r) => r.published);
+			return { reviews: found, total: found.length };
+		},
+		setReviewPublished: async (storeId, id, published) => {
+			const review = reviews.get(id);
+			if (review?.storeId === storeId) review.published = published;
+		},
+		deleteReview: async (storeId, id) => {
+			if (reviews.get(id)?.storeId === storeId) reviews.delete(id);
+		},
+		deleteCustomerReviews: async (storeId, key) => {
+			for (const r of reviewsOf(storeId)) {
+				if (r.emailKey === key) reviews.delete(r.id);
+			}
+		},
+		requestCustomerReviews: async (storeId, key, customer) => {
+			for (const r of reviewsOf(storeId)) {
+				if (r.emailKey === key) r.dataRequestCustomer = customer;
+			}
+		},
+		getRequestedReviews: async (storeId) =>
+			reviewsOf(storeId).filter((r) => r.dataRequestCustomer !== null),
+		closeDataRequest: async (storeId, customer) => {
+			for (const r of reviewsOf(storeId)) {
+				if (r.dataRequestCustomer === customer) r.dataRequestCustomer = null;
+			}
+		},
 		deleteStore: async (id) => {
+			reviewSettings.delete(id);
+			for (const r of reviewsOf(id)) reviews.delete(r.id);
 			videoSliders.delete(id);
 			couponPopups.delete(id);
 			faqs.delete(id);
@@ -73,7 +155,7 @@ function createMemoryRepository() {
 			installments.delete(id);
 		},
 	};
-	return { repository, stores };
+	return { repository, stores, reviews };
 }
 
 const cookieOf = (response: Response) =>
@@ -92,7 +174,7 @@ function setup(
 		user_id: "789",
 	}),
 ) {
-	const { repository, stores } = createMemoryRepository();
+	const { repository, stores, reviews } = createMemoryRepository();
 	const app = createApp({
 		env,
 		repository,
@@ -128,7 +210,7 @@ function setup(
 	const publicConfig = async (storeId = "789") =>
 		(await app.request(`/widget/config/${storeId}`)).json();
 
-	return { app, stores, fetchFn, login, save, publicConfig };
+	return { app, stores, reviews, fetchFn, login, save, publicConfig };
 }
 
 beforeEach(() => {
@@ -795,6 +877,202 @@ describe("configuración de talles", () => {
 	});
 });
 
+describe("reseñas", () => {
+	const review = {
+		productId: "55",
+		productName: "Producto de prueba",
+		rating: "4",
+		author: "Ana",
+		email: "Ana@Correo.example",
+		comment: "Llegó bien y es cómodo.",
+	};
+
+	const open = async (settings: Record<string, string> = {}) => {
+		const store = setup();
+		const { cookie } = await store.login();
+		await store.save(
+			cookie,
+			{ enabled: "on", acceptNew: "on", ...settings },
+			undefined,
+			"/config/reviews",
+		);
+		const send = (changes: Record<string, string> = {}, ip = "192.0.2.1") =>
+			store.app.request("/widget/reviews/789", {
+				method: "POST",
+				headers: {
+					origin: "https://tienda.example",
+					"cf-connecting-ip": ip,
+					"content-type": "application/x-www-form-urlencoded",
+				},
+				body: new URLSearchParams({ ...review, ...changes }).toString(),
+			});
+		const act = (id: string, action: string) =>
+			store.save(cookie, { action }, undefined, `/config/reviews/${id}`);
+		const shown = async () =>
+			(await store.app.request("/widget/reviews/789/55")).json();
+		const page = async () =>
+			(
+				await store.app.request("/config/reviews", { headers: { cookie } })
+			).text();
+		const webhook = (path: string, email: string) => {
+			const body = JSON.stringify({
+				store_id: 789,
+				customer: { id: 4321, email },
+			});
+			return store.app.request(`/webhooks/${path}`, {
+				method: "POST",
+				headers: {
+					"x-linkedstore-hmac-sha256": createHmac("sha256", env.clientSecret)
+						.update(body)
+						.digest("hex"),
+				},
+				body,
+			});
+		};
+		return { ...store, cookie, send, act, shown, page, webhook };
+	};
+
+	it("se publica recién cuando la tienda la aprueba, y se puede ocultar", async () => {
+		const { send, act, shown, page } = await open();
+		const sent = await send();
+		expect(sent.status).toBe(202);
+		expect(sent.headers.get("access-control-allow-origin")).toBe("*");
+		expect(await shown()).toMatchObject({ count: 0, reviews: [] });
+		expect(await page()).toContain("Llegó bien y es cómodo.");
+
+		await act("1", "publish");
+		expect(await shown()).toEqual({
+			average: 4,
+			count: 1,
+			reviews: [
+				{
+					author: "Ana",
+					rating: 4,
+					comment: "Llegó bien y es cómodo.",
+					createdAt: "2026-12-22T15:00:00.000Z",
+				},
+			],
+		});
+		await act("1", "hide");
+		expect(await shown()).toMatchObject({ count: 0 });
+	});
+
+	it("no guarda el email", async () => {
+		const { send, reviews } = await open();
+		await send();
+		expect(JSON.stringify([...reviews]).toLowerCase()).not.toContain("correo");
+	});
+
+	it("acepta una sola por producto y email, sin delatar la anterior", async () => {
+		const { send, reviews } = await open();
+		await send();
+		const repeated = await send({ email: " ana@correo.example " });
+		expect(repeated.status).toBe(202);
+		expect(reviews.size).toBe(1);
+		await send({ productId: "56" });
+		expect(reviews.size).toBe(2);
+	});
+
+	it.each<[string, Record<string, string>]>([
+		["sin estrellas", { rating: "0" }],
+		["con más de 5 estrellas", { rating: "6" }],
+		["sin nombre", { author: " " }],
+		["con un email incompleto", { email: "ana@correo" }],
+		["sin texto", { comment: "" }],
+		["con un texto larguísimo", { comment: "a".repeat(1001) }],
+		["con un link", { comment: "Mirá https://spam.example ya" }],
+		["sin producto", { productId: "" }],
+	])("rechaza una reseña %s", async (_, changes) => {
+		const { send, reviews } = await open();
+		expect((await send(changes)).status).toBe(400);
+		expect(reviews.size).toBe(0);
+	});
+
+	it("limita las que llegan de una misma dirección", async () => {
+		const { send, reviews } = await open();
+		for (let index = 0; index < 5; index++) {
+			expect((await send({ email: `a${index}@x.example` })).status).toBe(202);
+		}
+		expect((await send({ email: "a5@x.example" })).status).toBe(429);
+		expect((await send({ email: "a6@x.example" }, "192.0.2.2")).status).toBe(
+			202,
+		);
+		expect(reviews.size).toBe(6);
+	});
+
+	it("deja de recibir si hay demasiadas sin revisar", async () => {
+		const { send, reviews } = await open();
+		for (let index = 0; index < MAX_PENDING; index++) {
+			await send({ email: `a${index}@x.example` }, `ip${index}`);
+		}
+		expect((await send({ email: "otra@x.example" }, "otra")).status).toBe(429);
+		expect(reviews.size).toBe(MAX_PENDING);
+	});
+
+	it("rechaza un envío enorme", async () => {
+		const { send } = await open();
+		expect((await send({ comment: "a".repeat(20_000) })).status).toBe(413);
+	});
+
+	it("no recibe ni muestra nada si está apagado", async () => {
+		const off = await open({ enabled: "" });
+		expect((await off.send()).status).toBe(404);
+		expect((await off.app.request("/widget/reviews/789/55")).status).toBe(404);
+		expect(await off.publicConfig()).toMatchObject({ reviews: null });
+
+		const closed = await open({ acceptNew: "" });
+		expect((await closed.send()).status).toBe(404);
+		expect(await closed.publicConfig()).toMatchObject({
+			reviews: { acceptNew: false },
+		});
+	});
+
+	it("escapa el HTML de lo que escribe un desconocido", async () => {
+		const { send, page } = await open();
+		await send({ author: "<script>x</script>", comment: "<img src=x>" });
+		const html = await page();
+		expect(html).not.toContain("<script>x");
+		expect(html).not.toContain("<img src=x>");
+	});
+
+	it("no deja revisar sin sesión ni desde otro sitio", async () => {
+		const { send, save, cookie, reviews } = await open();
+		await send();
+		const path = "/config/reviews/1";
+		const publish = { action: "publish" };
+		expect((await save("", publish, undefined, path)).status).toBe(401);
+		expect(
+			(await save(cookie, publish, "https://malicioso.example", path)).status,
+		).toBe(403);
+		expect(reviews.get("1")?.published).toBe(false);
+	});
+
+	it("customers/redact borra solo las de ese cliente", async () => {
+		const { send, webhook, reviews } = await open();
+		await send();
+		await send({ email: "otra@correo.example" });
+		expect(
+			(await webhook("customers-redact", "ana@correo.example")).status,
+		).toBe(200);
+		expect([...reviews.keys()]).toEqual(["2"]);
+	});
+
+	it("customers/data_request avisa a la tienda qué mandarle", async () => {
+		const { send, webhook, page, save, cookie } = await open();
+		await send();
+		expect(await page()).not.toContain("pidió sus datos");
+		await webhook("customers-data-request", "ana@correo.example");
+		expect(await page()).toContain("Es el cliente 4321");
+		await save(
+			cookie,
+			{ customer: "4321" },
+			undefined,
+			"/config/reviews/data-request",
+		);
+		expect(await page()).not.toContain("pidió sus datos");
+	});
+});
+
 describe("webhooks de privacidad", () => {
 	const send = (
 		app: ReturnType<typeof setup>["app"],
@@ -969,7 +1247,68 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			title: "Videos",
 		});
 
+		const reviewSettings = { enabled: true, acceptNew: true };
+		await repository.saveReviewSettings(storeId, {
+			...reviewSettings,
+			acceptNew: false,
+		});
+		await repository.saveReviewSettings(storeId, reviewSettings);
+		expect(await repository.getReviewSettings(storeId)).toEqual(reviewSettings);
+		const review = {
+			productId: "55",
+			productName: "Producto de prueba",
+			author: "Ana",
+			emailKey: "clave-a",
+			rating: 5,
+			comment: "Primera\nlínea",
+		};
+		for (const changes of [
+			{},
+			{ comment: "Repetida" },
+			{ emailKey: "clave-b", rating: 4 },
+			{ emailKey: "clave-c", rating: 1 },
+		]) {
+			expect(
+				await repository.addReview(storeId, { ...review, ...changes }),
+			).toBe(true);
+		}
+		const pending = await repository.getPendingReviews(storeId);
+		expect(pending.map(({ rating }) => rating)).toEqual([5, 4, 1]);
+		expect(pending[0]).toMatchObject({
+			productName: "Producto de prueba",
+			comment: "Primera\nlínea",
+			published: false,
+			dataRequestCustomer: null,
+		});
+		await repository.setReviewPublished("1", pending[0].id, true);
+		expect((await repository.getProductReviews(storeId, "55")).count).toBe(0);
+		await repository.setReviewPublished(storeId, pending[0].id, true);
+		await repository.setReviewPublished(storeId, pending[1].id, true);
+		expect(await repository.getProductReviews(storeId, "55")).toMatchObject({
+			average: 4.5,
+			count: 2,
+			reviews: [{ rating: 4 }, { rating: 5 }],
+		});
+		expect(await repository.getPublishedReviews(storeId, 1)).toMatchObject({
+			total: 2,
+			reviews: [{ rating: 4 }, { rating: 5 }],
+		});
+		expect((await repository.getPublishedReviews(storeId, 2)).reviews).toEqual(
+			[],
+		);
+		await repository.requestCustomerReviews(storeId, "clave-a", "4321");
+		expect(await repository.getRequestedReviews(storeId)).toMatchObject([
+			{ rating: 5, dataRequestCustomer: "4321" },
+		]);
+		await repository.closeDataRequest(storeId, "4321");
+		expect(await repository.getRequestedReviews(storeId)).toEqual([]);
+		await repository.deleteCustomerReviews(storeId, "clave-a");
+		await repository.deleteReview(storeId, pending[1].id);
+		expect((await repository.getProductReviews(storeId, "55")).count).toBe(0);
+
 		await repository.deleteStore(storeId);
+		expect(await repository.getPendingReviews(storeId)).toEqual([]);
+		expect(await repository.getReviewSettings(storeId)).toBeNull();
 		expect(await repository.getVideoSlider(storeId)).toBeNull();
 		expect(await repository.getCouponPopup(storeId)).toBeNull();
 		expect(await repository.getFaq(storeId)).toBeNull();

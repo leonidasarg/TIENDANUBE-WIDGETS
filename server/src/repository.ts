@@ -1,9 +1,18 @@
 import postgres from "postgres";
+import type { ProductReviews } from "../../shared/widget-config.ts";
 import type { CountdownBannerSettings } from "./countdown.ts";
 import type { FaqSettings } from "./faq.ts";
 import type { InstallmentsSettings } from "./installments.ts";
 import type { CouponPopupSettings } from "./popup.ts";
 import type { QuantityPromoSettings } from "./quantity.ts";
+import {
+	ADMIN_PAGE_REVIEWS,
+	MAX_PENDING,
+	type NewReview,
+	PRODUCT_PAGE_REVIEWS,
+	type ReviewSettings,
+	type StoredReview,
+} from "./reviews.ts";
 import type { FreeShippingSettings } from "./shipping.ts";
 import type { SizeGuideSettings } from "./sizes.ts";
 import type { VideoSliderSettings } from "./videos.ts";
@@ -51,7 +60,41 @@ export interface Repository {
 		storeId: string,
 		settings: VideoSliderSettings,
 	): Promise<void>;
-	/** Removes the installation and every setting of the store. */
+	getReviewSettings(storeId: string): Promise<ReviewSettings | null>;
+	saveReviewSettings(storeId: string, settings: ReviewSettings): Promise<void>;
+	/**
+	 * Leaves the review waiting for approval. A second one for the same product
+	 * and email is ignored. `false` when too many are waiting.
+	 */
+	addReview(storeId: string, review: NewReview): Promise<boolean>;
+	getProductReviews(
+		storeId: string,
+		productId: string,
+	): Promise<ProductReviews>;
+	/** Every review waiting for approval, oldest first. */
+	getPendingReviews(storeId: string): Promise<StoredReview[]>;
+	/** A page of the published reviews, newest first. Pages start at 1. */
+	getPublishedReviews(
+		storeId: string,
+		page: number,
+	): Promise<{ reviews: StoredReview[]; total: number }>;
+	setReviewPublished(
+		storeId: string,
+		id: string,
+		published: boolean,
+	): Promise<void>;
+	deleteReview(storeId: string, id: string): Promise<void>;
+	/** For customers/redact. */
+	deleteCustomerReviews(storeId: string, emailKey: string): Promise<void>;
+	/** For customers/data_request: marks the reviews that the store must send. */
+	requestCustomerReviews(
+		storeId: string,
+		emailKey: string,
+		customer: string,
+	): Promise<void>;
+	getRequestedReviews(storeId: string): Promise<StoredReview[]>;
+	closeDataRequest(storeId: string, customer: string): Promise<void>;
+	/** Removes the installation, every setting and the reviews of the store. */
 	deleteStore(storeId: string): Promise<void>;
 }
 
@@ -138,7 +181,43 @@ const SCHEMA = `
 		videos jsonb not null,
 		updated_at timestamptz not null default now()
 	);
+
+	create table if not exists widgets.review_settings (
+		store_id bigint primary key references widgets.stores (id) on delete cascade,
+		enabled boolean not null,
+		accept_new boolean not null,
+		updated_at timestamptz not null default now()
+	);
+
+	create table if not exists widgets.reviews (
+		id bigint generated always as identity primary key,
+		store_id bigint not null references widgets.stores (id) on delete cascade,
+		product_id bigint not null,
+		product_name text not null,
+		author text not null,
+		email_key text not null,
+		rating smallint not null check (rating between 1 and 5),
+		comment text not null,
+		published boolean not null default false,
+		data_request_customer text,
+		created_at timestamptz not null default now(),
+		unique (store_id, product_id, email_key)
+	);
+
+	create index if not exists reviews_by_state
+		on widgets.reviews (store_id, published, created_at);
 `;
+
+const storedReview = (row: postgres.Row): StoredReview => ({
+	id: String(row.id),
+	productName: row.product_name,
+	author: row.author,
+	rating: row.rating,
+	comment: row.comment,
+	published: row.published,
+	createdAt: row.created_at.toISOString(),
+	dataRequestCustomer: row.data_request_customer,
+});
 
 const isLocal = (databaseUrl: string) =>
 	["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname);
@@ -411,6 +490,143 @@ export async function createPostgresRepository(
 					position = excluded.position,
 					videos = excluded.videos,
 					updated_at = now()
+			`;
+		},
+
+		async getReviewSettings(storeId) {
+			const [row] = await sql`
+				select enabled, accept_new
+				from widgets.review_settings
+				where store_id = ${storeId}
+			`;
+			return row ? { enabled: row.enabled, acceptNew: row.accept_new } : null;
+		},
+
+		async saveReviewSettings(storeId, { enabled, acceptNew }) {
+			await sql`
+				insert into widgets.review_settings (store_id, enabled, accept_new)
+				values (${storeId}, ${enabled}, ${acceptNew})
+				on conflict (store_id) do update set
+					enabled = excluded.enabled,
+					accept_new = excluded.accept_new,
+					updated_at = now()
+			`;
+		},
+
+		async addReview(
+			storeId,
+			{ productId, productName, author, emailKey, rating, comment },
+		) {
+			const [{ pending }] = await sql`
+				select count(*)::int as pending
+				from widgets.reviews
+				where store_id = ${storeId} and not published
+			`;
+			if (pending >= MAX_PENDING) return false;
+			await sql`
+				insert into widgets.reviews
+					(store_id, product_id, product_name, author, email_key, rating, comment)
+				values (
+					${storeId}, ${productId}, ${productName}, ${author}, ${emailKey},
+					${rating}, ${comment}
+				)
+				on conflict (store_id, product_id, email_key) do nothing
+			`;
+			return true;
+		},
+
+		async getProductReviews(storeId, productId) {
+			const [[totals], reviews] = await Promise.all([
+				sql`
+					select count(*)::int as count, coalesce(avg(rating), 0)::float as average
+					from widgets.reviews
+					where store_id = ${storeId} and product_id = ${productId} and published
+				`,
+				sql`
+					select author, rating, comment, created_at
+					from widgets.reviews
+					where store_id = ${storeId} and product_id = ${productId} and published
+					order by created_at desc, id desc
+					limit ${PRODUCT_PAGE_REVIEWS}
+				`,
+			]);
+			return {
+				average: totals.average,
+				count: totals.count,
+				reviews: reviews.map((row) => ({
+					author: row.author,
+					rating: row.rating,
+					comment: row.comment,
+					createdAt: row.created_at.toISOString(),
+				})),
+			};
+		},
+
+		async getPendingReviews(storeId) {
+			const rows = await sql`
+				select * from widgets.reviews
+				where store_id = ${storeId} and not published
+				order by created_at, id
+			`;
+			return rows.map(storedReview);
+		},
+
+		async getPublishedReviews(storeId, page) {
+			const [[{ total }], rows] = await Promise.all([
+				sql`
+					select count(*)::int as total from widgets.reviews
+					where store_id = ${storeId} and published
+				`,
+				sql`
+					select * from widgets.reviews
+					where store_id = ${storeId} and published
+					order by created_at desc, id desc
+					limit ${ADMIN_PAGE_REVIEWS} offset ${(page - 1) * ADMIN_PAGE_REVIEWS}
+				`,
+			]);
+			return { reviews: rows.map(storedReview), total };
+		},
+
+		async setReviewPublished(storeId, id, published) {
+			await sql`
+				update widgets.reviews set published = ${published}
+				where store_id = ${storeId} and id = ${id}
+			`;
+		},
+
+		async deleteReview(storeId, id) {
+			await sql`
+				delete from widgets.reviews where store_id = ${storeId} and id = ${id}
+			`;
+		},
+
+		async deleteCustomerReviews(storeId, emailKey) {
+			await sql`
+				delete from widgets.reviews
+				where store_id = ${storeId} and email_key = ${emailKey}
+			`;
+		},
+
+		async requestCustomerReviews(storeId, emailKey, customer) {
+			await sql`
+				update widgets.reviews set data_request_customer = ${customer}
+				where store_id = ${storeId} and email_key = ${emailKey}
+			`;
+		},
+
+		async getRequestedReviews(storeId) {
+			const rows = await sql`
+				select * from widgets.reviews
+				where store_id = ${storeId} and data_request_customer is not null
+				order by data_request_customer, created_at
+			`;
+			return rows.map(storedReview);
+		},
+
+		async closeDataRequest(storeId, customer) {
+			await sql`
+				update widgets.reviews set data_request_customer = null
+				where store_id = ${storeId} and data_request_customer = ${customer}
 			`;
 		},
 

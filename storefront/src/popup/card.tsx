@@ -2,25 +2,27 @@ import { Button, Column, Icon, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
 import { ON_PRIMARY, PRIMARY, TEXT, pageBackground } from "../colors.ts";
 
-// NubeSDK adds the dialog around it, with a transparent backdrop.
+// NubeSDK adds the dialog around it, with a dark backdrop. On wide screens the
+// dialog cuts off what passes 90% of the height, and has 14px of padding.
 export const Card = styled(Column)`
 	position: relative;
 	box-sizing: border-box;
 	width: min(400px, calc(100vw - 32px));
-	max-height: calc(100vh - 32px);
+	max-height: calc(90vh - 28px);
 	overflow-y: auto;
 	align-items: center;
 	gap: 12px;
 	padding: 48px 24px 24px;
 	border: 1px solid color-mix(in srgb, ${TEXT} 15%, transparent);
 	border-radius: 16px;
-	box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
 	${pageBackground}
 	color: ${TEXT};
 	font-family: ${theme.typography.body.font};
 	text-align: center;
+	@media (max-width: 767px) { padding-top: 24px; }
 `;
 
+// On phones, NubeSDK adds its own close button in the corner of the screen.
 export const CloseButton = styled(Button)`
 	position: absolute;
 	top: 4px;
@@ -39,6 +41,7 @@ export const CloseButton = styled(Button)`
 	color: ${TEXT};
 	cursor: pointer;
 	&:focus-visible { outline: 3px solid ${PRIMARY}; outline-offset: -3px; }
+	@media (max-width: 767px) { display: none; }
 `;
 
 export const Title = styled(Text)`

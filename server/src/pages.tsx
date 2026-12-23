@@ -592,8 +592,9 @@ function ScopeField({ name, value }: { name: string; value: string }) {
 		<>
 			<label for={name}>Dónde se muestra</label>
 			<p class="help" id={`${name}-help`}>
-				Nombres de categorías o links de productos, uno por línea. Vacío: en
-				todos los productos.
+				Nombres de categorías o links de productos, uno por línea. Si el
+				producto está en una subcategoría, poné el nombre de la subcategoría.
+				Vacío: en todos los productos.
 			</p>
 			<textarea
 				id={name}
@@ -692,8 +693,10 @@ export function SizeGuidePage({
 			<WidgetNav current="sizes" />
 			<h1>Tabla de talles</h1>
 			<p>
-				Agrega "Tabla de talles" en la página de producto, arriba de las
-				variantes. Se abre ahí mismo, con las medidas de esa prenda.
+				Agrega "Tabla de talles" en la página de producto, debajo de los medios
+				de pago. Según la plantilla, queda arriba de las variantes (Ipanema) o
+				debajo del botón de compra (Patagonia). Se abre ahí mismo, con las
+				medidas de esa prenda.
 			</p>
 			<p>
 				Algunas plantillas, como Ipanema, ya permiten poner un link a una guía

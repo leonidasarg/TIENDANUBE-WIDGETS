@@ -264,6 +264,17 @@ describe("login con Tiendanube", () => {
 		expect(fetchFn).not.toHaveBeenCalled();
 	});
 
+	it("sigue a la configuración si el navegador carga dos veces el regreso", async () => {
+		const { app, fetchFn, login } = setup();
+		const { location, cookie } = await login();
+		const response = await app.request(
+			`/auth/callback?code=abc&state=${location.searchParams.get("state")}`,
+			{ headers: { cookie } },
+		);
+		expect(response.headers.get("location")).toBe("/config");
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
 	it("avisa cuando Tiendanube rechaza el código, aun con HTTP 200", async () => {
 		const { login, stores } = setup(tokenResponse({ error: "invalid_grant" }));
 		const { callback } = await login();

@@ -17,7 +17,7 @@ export async function startFreeShipping(
 	let shownBar: string | null = null;
 	let shownLabel: string | null = null;
 
-	const updateBar = (state: Readonly<NubeSDKState>) => {
+	const updateBar = (state: Readonly<NubeSDKState>, pageChanged = false) => {
 		if (placement === "product") return;
 		// The checkout already shows the real shipping cost.
 		const progress =
@@ -25,30 +25,27 @@ export async function startFreeShipping(
 				? null
 				: shippingProgress(state, config);
 		const next = progress && JSON.stringify(progress);
-		if (next === shownBar) return;
+		if (next === shownBar && !(pageChanged && next)) return;
 		shownBar = next;
 		if (progress) nube.render(BAR_SLOT, <ShippingBar {...progress} />);
 		else nube.clearSlot(BAR_SLOT);
 	};
 
-	const updateLabel = (state: Readonly<NubeSDKState>) => {
+	const updateLabel = (state: Readonly<NubeSDKState>, pageChanged = false) => {
 		if (placement === "bar") return;
 		const message = productLabel(state, config);
-		if (message === shownLabel) return;
+		if (message === shownLabel && !(pageChanged && message)) return;
 		shownLabel = message;
 		if (message) nube.render(PRODUCT_SLOT, <ShippingLabel message={message} />);
 		else nube.clearSlot(PRODUCT_SLOT);
 	};
 
-	nube.on("cart:update", updateBar);
+	nube.on("cart:update", (state) => updateBar(state));
 	nube.on("location:updated", (state) => {
-		// The page may have changed its slots, so render again.
-		if (shownBar !== null) nube.clearSlot(BAR_SLOT);
-		if (shownLabel !== null) nube.clearSlot(PRODUCT_SLOT);
-		shownBar = null;
-		shownLabel = null;
-		updateBar(state);
-		updateLabel(state);
+		// The page may have changed its slots, so render again. This also fires
+		// after adding to the cart: clearing first would make the bar blink.
+		updateBar(state, true);
+		updateLabel(state, true);
 	});
 	const state = nube.getState();
 	updateBar(state);

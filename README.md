@@ -21,7 +21,7 @@ El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiend
 
 El banner se oculta solo al llegar la fecha de fin, que es la misma para todos los visitantes. El cupón se crea aparte, en Tiendanube, con la misma fecha: la app no sabe si el código existe. El reloj usa [signals](https://www.npmjs.com/package/@tiendanube/nube-sdk-signals), que cambian solo los números sin volver a dibujar el banner.
 
-El widget de envío gratis anuncia el que la tienda crea en Tiendanube (**Descuentos > Envío gratis**), con el mismo monto. Si hay límites de zona o de medio de envío, se aclaran en la configuración. La documentación no dice si el mínimo se compara antes o después de los descuentos, así que la barra usa el importe más bajo. Ipanema ya muestra un aviso en el producto y otro en el carrito cuando el envío gratis no tiene límites: ahí alcanza con la barra.
+El widget de envío gratis anuncia el que la tienda crea en Tiendanube (**Descuentos > Envío gratis**), con el mismo monto. Si hay límites de zona o de medio de envío, se aclaran en la configuración. El checkout compara el mínimo después de los descuentos, y la barra también. Cuando el envío gratis no tiene límites, Patagonia ya muestra un aviso en el carrito, e Ipanema uno en el producto y otro en el carrito: en Ipanema alcanza con la barra.
 
 Las preguntas frecuentes y los talles eligen los productos por nombre de categoría (sin distinguir mayúsculas ni acentos) o por link. En los talles gana la tabla del producto, después la de su categoría y después la general. Ipanema ya trae una sección de preguntas frecuentes y un link a una guía de talles, los mismos para todos los productos: conviene usar una cosa o la otra.
 

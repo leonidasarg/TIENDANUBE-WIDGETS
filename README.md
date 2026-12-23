@@ -9,7 +9,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Banner con cuenta regresiva | Un texto, el reloj hasta la fecha de fin y un cupón para copiar. Sin fecha, sirve como aviso | Barra superior, arriba del precio o en los dos |
 | Envío gratis | "Te faltan $20.000 para el envío gratis", con una barra de avance, y la etiqueta "Envío gratis desde $50.000" | Barra inferior, debajo del botón de compra o en los dos |
 | Preguntas frecuentes | Preguntas que se abren al tocarlas, para todos los productos, una categoría o un producto | Debajo del cálculo de envío |
-| Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Arriba de las variantes |
+| Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Debajo de los medios de pago: arriba de las variantes en Ipanema, debajo del botón de compra en Patagonia |
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
 | Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo | Página de inicio, arriba o abajo de las secciones |
 | Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o del pie si no hay |

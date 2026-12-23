@@ -10,8 +10,8 @@ import type {
 import { currentProduct, matchScope } from "../scope.ts";
 import { SizeGuide } from "./guide.tsx";
 
-// The closest free slot above the variants. The quantity promotion uses
-// `before_product_detail_add_to_cart`.
+// Above the variants in Ipanema, but below the buy button in Patagonia. The
+// slots above the button in both are taken by other widgets.
 const SLOT = "after_product_detail_payment_options";
 
 /** The tables of the product, or else of its category, or else the general ones. */

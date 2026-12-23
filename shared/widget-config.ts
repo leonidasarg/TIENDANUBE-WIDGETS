@@ -14,11 +14,9 @@ export type QuantityTier = {
 	label: string;
 };
 
-export type QuantityPromoConfig = {
+export type QuantityPromoConfig = ProductScope & {
 	/** Sorted by quantity. A bigger quantity always has a bigger discount. */
 	tiers: QuantityTier[];
-	/** Handles of the products in the promotion. Empty means every product. */
-	productHandles: string[];
 	/** Whether products that already have a promotional price take part. */
 	includeOnSale: boolean;
 };

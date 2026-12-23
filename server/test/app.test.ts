@@ -371,6 +371,8 @@ describe("configuración de promos por cantidad", () => {
 			label0: "Más conveniente",
 			quantity2: "2",
 			percent2: "10",
+			appliesTo: "products",
+			categories: "Vinos",
 			products:
 				"https://tienda.example/productos/malbec-x6/?variant=1\n/productos/aceite-2-l",
 		});
@@ -380,9 +382,34 @@ describe("configuración de promos por cantidad", () => {
 				{ quantity: 2, percent: 10, label: "" },
 				{ quantity: 3, percent: 15, label: "Más conveniente" },
 			],
+			categories: [],
 			productHandles: ["malbec-x6", "aceite-2-l"],
 			includeOnSale: false,
 		});
+	});
+
+	it("la limita a las categorías elegidas", async () => {
+		const { quantityPromo } = await saveQuantity({
+			enabled: "on",
+			...valid,
+			appliesTo: "categories",
+			categories: "Vinos\n Tops / Remeras \n",
+			products: "/productos/malbec-x6/",
+		});
+		expect(quantityPromo).toMatchObject({
+			categories: ["Vinos", "Tops / Remeras"],
+			productHandles: [],
+		});
+	});
+
+	it("la aplica a toda la tienda si se elige esa opción", async () => {
+		const { quantityPromo } = await saveQuantity({
+			enabled: "on",
+			...valid,
+			appliesTo: "all",
+			categories: "Vinos",
+		});
+		expect(quantityPromo).toMatchObject({ categories: [], productHandles: [] });
 	});
 
 	it("no la publica hasta que se activa", async () => {
@@ -403,7 +430,13 @@ describe("configuración de promos por cantidad", () => {
 		["más unidades sin más descuento", { percent1: "10" }],
 		[
 			"un link que no es de producto",
-			{ products: "https://tienda.example/vinos" },
+			{ appliesTo: "products", products: "https://tienda.example/vinos" },
+		],
+		["categorías sin nombre", { appliesTo: "categories" }],
+		["productos sin link", { appliesTo: "products" }],
+		[
+			"un link como categoría",
+			{ appliesTo: "categories", categories: "https://tienda.example/vinos" },
 		],
 	])("rechaza %s y conserva lo escrito", async (_, changes) => {
 		const { response, quantityPromo } = await saveQuantity({
@@ -1275,6 +1308,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 		const promo = {
 			enabled: true,
 			tiers: [{ quantity: 2, percent: 10, label: "Más elegido" }],
+			categories: ["Vinos"],
 			productHandles: ["malbec-x6"],
 			includeOnSale: false,
 		};

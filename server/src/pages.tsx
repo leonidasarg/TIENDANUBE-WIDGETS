@@ -84,6 +84,9 @@ const CSS = `
 	input.field { margin-bottom: 20px; }
 	.option { display: flex; gap: 10px; align-items: center; padding: 6px 0; font-weight: 400; }
 	.option input { width: 20px; height: 20px; margin: 0; }
+	.for-categories, .for-products { margin-top: 12px; }
+	.for-categories textarea, .for-products textarea { margin-bottom: 0; }
+	form:not(:has([value=categories]:checked)) .for-categories, form:not(:has([value=products]:checked)) .for-products { display: none; }
 	.item label { margin-top: 12px; font-size: 14px; }
 	.item textarea { margin: 4px 0 0; }
 	.item input { margin-top: 4px; font-weight: 400; }
@@ -236,6 +239,12 @@ export function InstallmentsPage({
 	);
 }
 
+const APPLIES_TO = [
+	{ value: "all", name: "Toda la tienda" },
+	{ value: "categories", name: "Determinadas categorías" },
+	{ value: "products", name: "Determinados productos" },
+] as const;
+
 export function QuantityPromoPage({
 	form,
 	saved = false,
@@ -266,7 +275,10 @@ export function QuantityPromoPage({
 					Elegí <b>Descuento progresivo por cantidad</b> y cargá las mismas
 					cantidades y porcentajes que acá.
 				</li>
-				<li>Elegí los mismos productos que acá.</li>
+				<li>
+					Aplicala a lo mismo que elijas acá: toda la tienda, categorías o
+					productos.
+				</li>
 			</ol>
 			<Notices saved={saved} error={error} />
 			<form method="post" action="/config/quantity">
@@ -316,18 +328,46 @@ export function QuantityPromoPage({
 					</fieldset>
 				))}
 
-				<label for="products">Productos en promoción</label>
-				<p class="help" id="products-help">
-					Pegá el link de cada producto, uno por línea. Si lo dejás vacío, se
-					muestra en todos.
-				</p>
-				<textarea
-					id="products"
-					name="products"
-					aria-describedby="products-help"
-				>
-					{form.products}
-				</textarea>
+				<fieldset>
+					<legend>¿Dónde se aplica?</legend>
+					{APPLIES_TO.map(({ value, name }) => (
+						<label key={value} class="option">
+							<input
+								type="radio"
+								name="appliesTo"
+								value={value}
+								checked={form.appliesTo === value}
+							/>
+							{name}
+						</label>
+					))}
+					<div class="for-categories">
+						<label for="categories">Categorías</label>
+						<p class="help" id="categories-help">
+							El nombre de cada categoría, uno por línea.
+						</p>
+						<textarea
+							id="categories"
+							name="categories"
+							aria-describedby="categories-help"
+						>
+							{form.categories}
+						</textarea>
+					</div>
+					<div class="for-products">
+						<label for="products">Productos</label>
+						<p class="help" id="products-help">
+							El link de cada producto, uno por línea.
+						</p>
+						<textarea
+							id="products"
+							name="products"
+							aria-describedby="products-help"
+						>
+							{form.products}
+						</textarea>
+					</div>
+				</fieldset>
 
 				<label class="check">
 					<input

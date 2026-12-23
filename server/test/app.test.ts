@@ -749,11 +749,11 @@ describe("configuración del slider de videos", () => {
 		enabled: "on",
 		title: "Conocé la bodega",
 		format: "horizontal",
-		position: "bottom",
 		link0: "https://www.youtube.com/watch?v=YE7VzlLtp-4&t=10s",
 		title0: "La cosecha",
 		link2: "https://cdn.x.com/videos/bodega.mp4?v=2",
 		poster2: "https://cdn.x.com/bodega.jpg",
+		scope2: "Tintos\r\nhttps://x.com/productos/Malbec-X6/",
 	};
 	const saveVideos = async (changes: Record<string, string> = {}) => {
 		const { app, login, save, publicConfig } = setup();
@@ -778,14 +778,21 @@ describe("configuración del slider de videos", () => {
 		expect(published).toEqual({
 			title: "Conocé la bodega",
 			format: "horizontal",
-			position: "bottom",
 			videos: [
-				{ type: "youtube", id: "YE7VzlLtp-4", title: "La cosecha" },
+				{
+					type: "youtube",
+					id: "YE7VzlLtp-4",
+					title: "La cosecha",
+					categories: [],
+					productHandles: [],
+				},
 				{
 					type: "file",
 					src: "https://cdn.x.com/videos/bodega.mp4?v=2",
 					poster: "https://cdn.x.com/bodega.jpg",
 					title: "",
+					categories: ["Tintos"],
+					productHandles: ["malbec-x6"],
 				},
 			],
 		});
@@ -793,6 +800,7 @@ describe("configuración del slider de videos", () => {
 			'value="https://www.youtube.com/watch?v=YE7VzlLtp-4"',
 		);
 		expect(page).toContain('value="https://cdn.x.com/videos/bodega.mp4?v=2"');
+		expect(page).toContain("Tintos\n/productos/malbec-x6/");
 		// Two videos and three places for more.
 		expect(page).toContain('name="link4"');
 		expect(page).not.toContain('name="link5"');
@@ -829,8 +837,12 @@ describe("configuración del slider de videos", () => {
 		["un video repetido", { link1: "https://youtu.be/YE7VzlLtp-4" }],
 		["un título largo", { title: "a".repeat(61) }],
 		["un formato desconocido", { format: "cuadrado" }],
-		["un lugar desconocido", { position: "medio" }],
-		["activarlo sin videos", { link0: "", title0: "", link2: "", poster2: "" }],
+		["un link que no es de producto", { scope0: "https://x.com/tintos/" }],
+		["productos sin video", { scope1: "Tintos" }],
+		[
+			"activarlo sin videos",
+			{ link0: "", title0: "", link2: "", poster2: "", scope2: "" },
+		],
 	])("rechaza %s", async (_, changes) => {
 		const { response, published } = await saveVideos(changes);
 		expect(response.status).toBe(400);
@@ -1402,14 +1414,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Postgres", async () => {
 			enabled: true,
 			title: "",
 			format: "vertical",
-			position: "top",
 			videos: [
-				{ type: "youtube", id: "YE7VzlLtp-4", title: "Uno" },
+				{
+					type: "youtube",
+					id: "YE7VzlLtp-4",
+					title: "Uno",
+					categories: ["Tintos"],
+					productHandles: [],
+				},
 				{
 					type: "file",
 					src: "https://x.com/a.mp4",
 					poster: null,
 					title: "",
+					categories: [],
+					productHandles: ["malbec-x6"],
 				},
 			],
 		} satisfies VideoSliderSettings;

@@ -1,9 +1,9 @@
 import type {
 	SliderVideo,
 	VideoFormat,
-	VideoPosition,
 	VideoSliderConfig,
 } from "../../shared/widget-config.ts";
+import { parseScope, scopeText } from "./scope.ts";
 
 export type VideoSliderSettings = VideoSliderConfig & { enabled: boolean };
 
@@ -12,7 +12,6 @@ export const DEFAULT_VIDEO_SLIDER: VideoSliderSettings = {
 	enabled: false,
 	title: "Mirá nuestros videos",
 	format: "horizontal",
-	position: "bottom",
 	videos: [],
 };
 
@@ -22,14 +21,18 @@ export const MAX_VIDEO_TITLE = 60;
 const MAX_LINK = 500;
 const SPARE_ROWS = 3;
 
-type VideoRow = { link: string; title: string; poster: string };
+type VideoRow = {
+	link: string;
+	title: string;
+	poster: string;
+	scope: string;
+};
 
 /** The form as text, to give back what was typed when something is wrong. */
 export type VideoSliderForm = {
 	enabled: boolean;
 	title: string;
 	format: string;
-	position: string;
 	videos: VideoRow[];
 };
 
@@ -40,7 +43,7 @@ const withSpareRows = (videos: VideoRow[]) => [
 	...videos,
 	...Array.from(
 		{ length: Math.min(SPARE_ROWS, MAX_VIDEOS - videos.length) },
-		() => ({ link: "", title: "", poster: "" }),
+		() => ({ link: "", title: "", poster: "", scope: "" }),
 	),
 ];
 
@@ -51,12 +54,12 @@ export function readVideoSliderForm(
 		link: text(body[`link${index}`]),
 		title: text(body[`title${index}`]),
 		poster: text(body[`poster${index}`]),
-	})).filter((row) => row.link || row.title || row.poster);
+		scope: text(body[`scope${index}`]),
+	})).filter((row) => row.link || row.title || row.poster || row.scope);
 	return {
 		enabled: body.enabled === "on",
 		title: text(body.title),
 		format: text(body.format),
-		position: text(body.position),
 		videos: withSpareRows(videos),
 	};
 }
@@ -73,8 +76,14 @@ export const videoSliderForm = ({
 						link: `https://www.youtube.com/watch?v=${video.id}`,
 						title: video.title,
 						poster: "",
+						scope: scopeText(video),
 					}
-				: { link: video.src, title: video.title, poster: video.poster ?? "" },
+				: {
+						link: video.src,
+						title: video.title,
+						poster: video.poster ?? "",
+						scope: scopeText(video),
+					},
 		),
 	),
 });
@@ -107,6 +116,7 @@ function parseVideo({
 	link,
 	title,
 	poster,
+	scope,
 }: VideoRow): { video: SliderVideo } | { error: string } {
 	if (!link) return { error: "falta el link." };
 	if (title.length > MAX_VIDEO_TITLE) {
@@ -114,13 +124,15 @@ function parseVideo({
 			error: `el título puede tener hasta ${MAX_VIDEO_TITLE} caracteres.`,
 		};
 	}
+	const target = parseScope(scope);
+	if ("error" in target) return target;
 	const url = link.length > MAX_LINK ? null : parseHttps(link);
 	if (!url) return { error: "no reconocemos el link." };
 
 	if (isHost(url, "youtu.be") || isHost(url, "youtube.com")) {
 		const id = youtubeId(url);
 		return id
-			? { video: { type: "youtube", id, title } }
+			? { video: { type: "youtube", id, title, ...target.scope } }
 			: { error: "el link de YouTube tiene que ser de un video." };
 	}
 	if (!/\.(mp4|m3u8)$/i.test(url.pathname)) {
@@ -145,31 +157,29 @@ function parseVideo({
 			src: url.href as `https://${string}`,
 			poster: cover ? (cover.href as `https://${string}`) : null,
 			title,
+			...target.scope,
 		},
 	};
 }
 
 const isFormat = (value: string): value is VideoFormat =>
 	value === "horizontal" || value === "vertical";
-const isPosition = (value: string): value is VideoPosition =>
-	value === "top" || value === "bottom";
 
 export function parseVideoSliderForm(
 	form: VideoSliderForm,
 ): { settings: VideoSliderSettings } | { error: string } {
-	const { enabled, title, format, position } = form;
+	const { enabled, title, format } = form;
 	if (title.length > MAX_SLIDER_TITLE) {
 		return {
 			error: `El título puede tener hasta ${MAX_SLIDER_TITLE} caracteres.`,
 		};
 	}
 	if (!isFormat(format)) return { error: "Elegí el formato de los videos." };
-	if (!isPosition(position)) return { error: "Elegí dónde se muestra." };
 
 	const videos: SliderVideo[] = [];
 	const seen = new Set<string>();
 	for (const [index, row] of form.videos.entries()) {
-		if (!row.link && !row.title && !row.poster) continue;
+		if (!row.link && !row.title && !row.poster && !row.scope) continue;
 		const name = `Video ${index + 1}`;
 		const result = parseVideo(row);
 		if ("error" in result) return { error: `${name}: ${result.error}` };
@@ -182,5 +192,5 @@ export function parseVideoSliderForm(
 	if (enabled && videos.length === 0) {
 		return { error: "Cargá al menos un video para mostrar el widget." };
 	}
-	return { settings: { enabled, title, format, position, videos } };
+	return { settings: { enabled, title, format, videos } };
 }

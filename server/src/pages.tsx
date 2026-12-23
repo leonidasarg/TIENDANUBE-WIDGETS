@@ -2,7 +2,6 @@ import type { Child } from "hono/jsx";
 import type {
 	BannerPlacement,
 	VideoFormat,
-	VideoPosition,
 } from "../../shared/widget-config.ts";
 import {
 	type CountdownBannerForm,
@@ -895,11 +894,6 @@ const VIDEO_FORMATS: [VideoFormat, string][] = [
 	["vertical", "Verticales, como los Shorts"],
 ];
 
-const VIDEO_POSITIONS: [VideoPosition, string][] = [
-	["bottom", "Abajo de todas las secciones"],
-	["top", "Arriba de todas las secciones"],
-];
-
 export function VideoSliderPage({
 	form,
 	saved = false,
@@ -914,13 +908,10 @@ export function VideoSliderPage({
 			<WidgetNav current="videos" />
 			<h1>Slider de videos</h1>
 			<p>
-				Muestra varios videos en la página de inicio, uno al lado del otro, para
+				Muestra videos en la página de producto, debajo de la descripción, para
 				pasar con el dedo o con flechas. Se reproducen ahí mismo, con sonido, al
-				tocarlos.
-			</p>
-			<p>
-				Si querés mostrar un solo video, fijate antes si tu plantilla trae una
-				sección <b>Video</b>. Ipanema la tiene.
+				tocarlos. Cada video puede ir en todos los productos, en una categoría o
+				en un producto.
 			</p>
 			<Notices saved={saved} error={error} />
 			<form method="post" action="/config/videos">
@@ -952,21 +943,6 @@ export function VideoSliderPage({
 								name="format"
 								value={value}
 								checked={form.format === value}
-							/>
-							{name}
-						</label>
-					))}
-				</fieldset>
-
-				<fieldset>
-					<legend>Dónde se muestra en el inicio</legend>
-					{VIDEO_POSITIONS.map(([value, name]) => (
-						<label class="option" key={value}>
-							<input
-								type="radio"
-								name="position"
-								value={value}
-								checked={form.position === value}
 							/>
 							{name}
 						</label>
@@ -1012,6 +988,7 @@ export function VideoSliderPage({
 								value={video.poster}
 							/>
 						</label>
+						<ScopeField name={`scope${index}`} value={video.scope} />
 					</fieldset>
 				))}
 				<button type="submit">Guardar</button>

@@ -1,10 +1,7 @@
 import { Column, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { keyframes, styled, theme } from "@tiendanube/nube-sdk-ui";
+import { ON_PRIMARY, PRIMARY } from "../colors.ts";
 import type { InstallmentsOffer } from "./message.ts";
-
-// The colors of the store's main button, so the card belongs to any theme.
-const BACKGROUND = `var(--button-primary-background, ${theme.color.accent})`;
-const FOREGROUND = `var(--button-primary-color, ${theme.color.main.background})`;
 
 const appear = keyframes`
 	from { opacity: 0; transform: translateY(6px); }
@@ -19,8 +16,8 @@ const Card = styled(Row)`
 	align-items: stretch;
 	overflow: hidden;
 	border-radius: 12px;
-	background: ${BACKGROUND};
-	color: ${FOREGROUND};
+	background: ${PRIMARY};
+	color: ${ON_PRIMARY};
 	font-family: ${theme.typography.body.font};
 	animation: ${appear} 320ms ease-out;
 	@media (prefers-reduced-motion: reduce) { animation: none; }
@@ -31,7 +28,7 @@ const Count = styled(Column)`
 	align-items: center;
 	justify-content: center;
 	padding: 12px 20px;
-	border-right: 2px dashed ${FOREGROUND};
+	border-right: 2px dashed ${ON_PRIMARY};
 `;
 
 const CountNumber = styled(Text)`
@@ -39,7 +36,7 @@ const CountNumber = styled(Text)`
 	font-size: 44px;
 	line-height: 1;
 	font-weight: 700;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 const CountLabel = styled(Text)`
@@ -47,7 +44,7 @@ const CountLabel = styled(Text)`
 	font-size: 14px;
 	line-height: 1.2;
 	font-weight: 600;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 const Details = styled(Column)`
@@ -62,7 +59,7 @@ const Headline = styled(Text)`
 	font-size: 16px;
 	line-height: 1.3;
 	font-weight: 600;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 const Amount = styled(Text)`
@@ -70,14 +67,14 @@ const Amount = styled(Text)`
 	font-size: 26px;
 	line-height: 1.2;
 	font-weight: 700;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 const Total = styled(Text)`
 	margin: 2px 0 0;
 	font-size: 14px;
 	line-height: 1.3;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 export function InstallmentsCard({ count, amount, total }: InstallmentsOffer) {

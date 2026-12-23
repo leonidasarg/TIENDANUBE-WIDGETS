@@ -1,18 +1,15 @@
 import { Column, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import type { Signal } from "@tiendanube/nube-sdk-signals";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
+import { ON_PRIMARY, PRIMARY } from "../colors.ts";
 import type { TimeLeft } from "./time.ts";
 
 /** The digits on screen. Changing them does not render the banner again. */
 export type ClockSignals = Record<keyof TimeLeft, Signal<string>>;
 
-// The colors of the store's main button, so the banner belongs to any theme.
-const BACKGROUND = `var(--button-primary-background, ${theme.color.accent})`;
-const FOREGROUND = `var(--button-primary-color, ${theme.color.main.background})`;
-
 const textCss = `
 	margin: 0;
-	color: ${FOREGROUND};
+	color: ${ON_PRIMARY};
 `;
 
 // NubeSDK cuts the bar off at 15% of the screen height: about 100px on a phone.
@@ -24,8 +21,8 @@ const Bar = styled(Row)`
 	justify-content: center;
 	gap: 4px 20px;
 	padding: 7px 12px;
-	background: ${BACKGROUND};
-	color: ${FOREGROUND};
+	background: ${PRIMARY};
+	color: ${ON_PRIMARY};
 	font-family: ${theme.typography.body.font};
 	@media (max-height: 420px) { padding: 2px 12px; row-gap: 2px; }
 `;
@@ -56,8 +53,8 @@ const Card = styled(Column)`
 	padding: 16px 18px;
 	gap: 12px;
 	border-radius: 12px;
-	background: ${BACKGROUND};
-	color: ${FOREGROUND};
+	background: ${PRIMARY};
+	color: ${ON_PRIMARY};
 	font-family: ${theme.typography.body.font};
 `;
 
@@ -97,7 +94,7 @@ const CardUnit = styled(Column)`
 	align-items: center;
 	padding: 8px 4px;
 	border-radius: 8px;
-	background: color-mix(in srgb, ${FOREGROUND} 14%, transparent);
+	background: color-mix(in srgb, ${ON_PRIMARY} 14%, transparent);
 `;
 
 const BarNumber = styled(Text)`
@@ -131,7 +128,7 @@ const couponCss = `
 	box-sizing: border-box;
 	align-items: center;
 	gap: 6px;
-	border: 1px dashed ${FOREGROUND};
+	border: 1px dashed ${ON_PRIMARY};
 	border-radius: 8px;
 `;
 
@@ -162,10 +159,10 @@ const Code = styled(Text)`
 		flex: none;
 		min-width: 24px;
 		min-height: 24px;
-		color: ${FOREGROUND};
+		color: ${ON_PRIMARY};
 		cursor: pointer;
 	}
-	& button:focus-visible { outline: 2px solid ${FOREGROUND}; outline-offset: 1px; }
+	& button:focus-visible { outline: 2px solid ${ON_PRIMARY}; outline-offset: 1px; }
 `;
 
 const BarCode = styled(Code)`

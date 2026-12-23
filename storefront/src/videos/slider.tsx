@@ -13,11 +13,8 @@ import type {
 	VideoFormat,
 	VideoSliderConfig,
 } from "../../../shared/widget-config.ts";
+import { ON_PRIMARY, PRIMARY, TEXT } from "../colors.ts";
 
-// The colors of the store's main button, so the slider belongs to any theme.
-const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
-const TEXT = `${theme.color.main.foreground}`;
 const GAP = 16;
 
 const Section = styled(Column)`

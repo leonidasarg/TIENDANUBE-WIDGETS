@@ -1,8 +1,7 @@
 import { Accordion, Column, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
 import type { FaqConfig } from "../../../shared/widget-config.ts";
-
-const TEXT = `${theme.color.main.foreground}`;
+import { TEXT } from "../colors.ts";
 
 const Section = styled(Column)`
 	box-sizing: border-box;

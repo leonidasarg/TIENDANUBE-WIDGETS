@@ -11,11 +11,8 @@ import type {
 	ProductReview,
 	ProductReviews,
 } from "../../../shared/widget-config.ts";
+import { ON_PRIMARY, PRIMARY, TEXT, pageBackground } from "../colors.ts";
 
-const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
-const BACKGROUND = `${theme.color.main.background}`;
-const TEXT = `${theme.color.main.foreground}`;
 const LINE = `color-mix(in srgb, ${TEXT} 18%, transparent)`;
 // Readable over light and dark themes.
 const STAR = "#c77700";
@@ -159,7 +156,7 @@ const Problem = styled(Row)`
 	padding: 12px 14px;
 	border: 1px solid #b42318;
 	border-radius: 8px;
-	background: ${BACKGROUND};
+	${pageBackground}
 `;
 
 const INPUT = {

@@ -368,6 +368,9 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 		// without a state. Start our own login, so that nobody can sign a
 		// merchant into another store with a link that carries a foreign code.
 		if (!state && !expected) return c.redirect("/auth/start");
+		// Some browsers load this page twice. The first load already used the
+		// state and signed the merchant in.
+		if (!expected && (await sessionStoreId(c))) return c.redirect("/config");
 
 		deleteCookie(c, STATE_COOKIE, cookieOptions);
 		if (!code || !state || state !== expected) {

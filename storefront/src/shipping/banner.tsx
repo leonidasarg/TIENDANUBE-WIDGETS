@@ -1,10 +1,7 @@
 import { Column, Icon, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
+import { ON_PRIMARY, PRIMARY } from "../colors.ts";
 import type { ShippingProgress } from "./progress.ts";
-
-// The colors of the store's main button, so the widget belongs to any theme.
-const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
 
 // NubeSDK cuts the bar off at 15% of the screen height: about 100px on a phone.
 const Bar = styled(Column)`

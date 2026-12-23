@@ -54,12 +54,13 @@ async function setup({
 	const render = vi.fn((slot: string, component: unknown) => {
 		slots.set(slot, component);
 	});
+	const clearSlot = vi.fn((slot: string) => slots.delete(slot));
 	const nube = {
 		getState: () => state,
 		on: (event: string, listener: (state: unknown) => void) =>
 			listeners.set(event, listener),
 		render,
-		clearSlot: (slot: string) => slots.delete(slot),
+		clearSlot,
 	};
 	await startFreeShipping(
 		nube as unknown as NubeSDK,
@@ -67,6 +68,7 @@ async function setup({
 	);
 	return {
 		render,
+		clearSlot,
 		slots,
 		bar: () => textOf(slots.get(BAR)),
 		label: () => textOf(slots.get(PRODUCT)),
@@ -176,5 +178,12 @@ describe("widget de envío gratis", () => {
 		const store = await setup({ placement: "bar" });
 		store.setCart({ items: [] });
 		expect(store.render).toHaveBeenCalledTimes(1);
+	});
+
+	it("vuelve a dibujar al cambiar de página, sin parpadear", async () => {
+		const store = await setup();
+		store.goTo("product");
+		expect(store.render).toHaveBeenCalledTimes(4);
+		expect(store.clearSlot).not.toHaveBeenCalled();
 	});
 });

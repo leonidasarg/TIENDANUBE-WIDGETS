@@ -182,6 +182,31 @@ const AddButton = styled(Button)`
 	&:disabled { opacity: 0.6; cursor: default; }
 `;
 
+const Message = styled(Row)`
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+`;
+
+const CartLink = styled(Button)`
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: 4px 0;
+	border: 0;
+	background: transparent;
+	font-family: inherit;
+	text-transform: none;
+	letter-spacing: normal;
+	cursor: pointer;
+	font-size: 14px;
+	line-height: 1.3;
+	font-weight: 700;
+	text-decoration: underline;
+	color: ${PRIMARY};
+	&:focus-visible { outline: 3px solid ${PRIMARY}; outline-offset: 2px; }
+`;
+
 const nameOf = ({ quantity }: QuantityOption) =>
 	quantity === 1 ? "1 unidad" : `Llevando ${quantity}`;
 
@@ -210,12 +235,14 @@ export function QuantityCard({
 	status,
 	onSelect,
 	onAdd,
+	onViewCart,
 }: {
 	options: QuantityOption[];
 	selected: number;
 	status: AddStatus;
 	onSelect: (quantity: number) => void;
 	onAdd: () => void;
+	onViewCart: () => void;
 }) {
 	const message = MESSAGES[status];
 	return (
@@ -269,7 +296,18 @@ export function QuantityCard({
 			<AddButton disabled={status === "adding"} onClick={onAdd}>
 				{status === "adding" ? "Agregando…" : `Agregar ${selected} al carrito`}
 			</AddButton>
-			{message ? <Detail>{message}</Detail> : <></>}
+			{message ? (
+				<Message>
+					<Detail>{message}</Detail>
+					{status === "added" ? (
+						<CartLink onClick={onViewCart}>Ver carrito</CartLink>
+					) : (
+						<></>
+					)}
+				</Message>
+			) : (
+				<></>
+			)}
 		</Card>
 	);
 }

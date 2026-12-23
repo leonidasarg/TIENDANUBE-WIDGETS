@@ -19,6 +19,8 @@ El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pag
 
 El widget de promos tampoco aplica el descuento: lo hace una promoción de Tiendanube del tipo "Descuento progresivo por cantidad", automática, con las mismas cantidades, los mismos porcentajes y el mismo alcance (toda la tienda, categorías o productos). Así la app no necesita más permisos.
 
+Después de agregar, el widget pide abrir el carrito. Tiendanube lo ignora si la tienda tiene `store.quick_cart` en `false`, como Patagonia en Vinos del Cardón, y por eso también muestra un botón "Ver carrito". Patagonia ya muestra su propia tabla de la promoción arriba del widget, y NubeSDK no permite ocultarla.
+
 El banner se oculta solo al llegar la fecha de fin, que es la misma para todos los visitantes. El cupón se crea aparte, en Tiendanube, con la misma fecha: la app no sabe si el código existe. El reloj usa [signals](https://www.npmjs.com/package/@tiendanube/nube-sdk-signals), que cambian solo los números sin volver a dibujar el banner.
 
 El widget de envío gratis anuncia el que la tienda crea en Tiendanube (**Descuentos > Envío gratis**), con el mismo monto. Si hay límites de zona o de medio de envío, se aclaran en la configuración. El checkout compara el mínimo después de los descuentos, y la barra también. Cuando el envío gratis no tiene límites, Patagonia ya muestra un aviso en el carrito, e Ipanema uno en el producto y otro en el carrito: en Ipanema alcanza con la barra.

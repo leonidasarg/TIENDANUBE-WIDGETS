@@ -1,11 +1,6 @@
 import { Button, Column, Icon, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
-
-// The colors of the store's main button, so the popup belongs to any theme.
-export const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-export const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
-export const BACKGROUND = `${theme.color.main.background}`;
-export const TEXT = `${theme.color.main.foreground}`;
+import { ON_PRIMARY, PRIMARY, TEXT, pageBackground } from "../colors.ts";
 
 // NubeSDK adds the dialog around it, with a transparent backdrop.
 export const Card = styled(Column)`
@@ -20,7 +15,7 @@ export const Card = styled(Column)`
 	border: 1px solid color-mix(in srgb, ${TEXT} 15%, transparent);
 	border-radius: 16px;
 	box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
-	background: ${BACKGROUND};
+	${pageBackground}
 	color: ${TEXT};
 	font-family: ${theme.typography.body.font};
 	text-align: center;

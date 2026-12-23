@@ -1,13 +1,9 @@
 import { Button, Column, Row, Text } from "@tiendanube/nube-sdk-jsx";
 import { styled, theme } from "@tiendanube/nube-sdk-ui";
+import { ON_PRIMARY, PRIMARY, TEXT } from "../colors.ts";
 import type { QuantityOption } from "./offer.ts";
 
 export type AddStatus = "idle" | "adding" | "added" | "failed";
-
-// The colors of the store's main button, so the card belongs to any theme.
-const PRIMARY = `var(--button-primary-background, ${theme.color.accent})`;
-const ON_PRIMARY = `var(--button-primary-color, ${theme.color.main.background})`;
-const TEXT = `${theme.color.main.foreground}`;
 
 const Card = styled(Column)`
 	box-sizing: border-box;

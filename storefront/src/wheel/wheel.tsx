@@ -1,6 +1,6 @@
 import { Box, Svg } from "@tiendanube/nube-sdk-jsx";
 import { keyframes, styled } from "@tiendanube/nube-sdk-ui";
-import { BACKGROUND, ON_PRIMARY, PRIMARY, TEXT } from "../popup/card.tsx";
+import { ON_PRIMARY, PRIMARY, TEXT } from "../colors.ts";
 import { type Slice, landingAngle } from "./slices.ts";
 
 export const SPIN_MS = 4000;
@@ -47,8 +47,10 @@ const spinningDisc = (degrees: number) => {
 	`;
 };
 
-const LIGHT = `color-mix(in srgb, ${PRIMARY} 12%, ${BACKGROUND})`;
-const MEDIUM = `color-mix(in srgb, ${PRIMARY} 30%, ${BACKGROUND})`;
+/** The lines between slices and the hub. */
+const GAP = "#fff";
+const LIGHT = `color-mix(in srgb, ${PRIMARY} 12%, transparent)`;
+const MEDIUM = `color-mix(in srgb, ${PRIMARY} 30%, transparent)`;
 
 function sliceColors(index: number, count: number) {
 	// With an odd number, the last one would match the first one next to it.
@@ -81,7 +83,7 @@ function sliceShape(slice: Slice, index: number, count: number) {
 			<Svg.Path
 				d={`M0 0L${edge(index * angle)}A${RADIUS} ${RADIUS} 0 0 1 ${edge((index + 1) * angle)}Z`}
 				fill={fill}
-				stroke={BACKGROUND}
+				stroke={GAP}
 				strokeWidth={2}
 			/>
 			<Svg.G transform={`rotate(${(index + 0.5) * angle - 90})`}>
@@ -145,7 +147,7 @@ export function Wheel({
 						cx={0}
 						cy={0}
 						r={18}
-						fill={BACKGROUND}
+						fill={GAP}
 						stroke={PRIMARY}
 						strokeWidth={5}
 					/>
@@ -156,7 +158,7 @@ export function Wheel({
 					<Svg.Path
 						d="M3 2H25L14 29Z"
 						fill={TEXT}
-						stroke={BACKGROUND}
+						stroke={GAP}
 						strokeWidth={3}
 						strokeLinejoin="round"
 					/>

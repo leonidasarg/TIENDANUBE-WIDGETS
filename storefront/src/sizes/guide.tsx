@@ -4,8 +4,7 @@ import type {
 	SizeGuideConfig,
 	SizeTable,
 } from "../../../shared/widget-config.ts";
-
-const TEXT = `${theme.color.main.foreground}`;
+import { TEXT } from "../colors.ts";
 
 const Section = styled(Column)`
 	box-sizing: border-box;

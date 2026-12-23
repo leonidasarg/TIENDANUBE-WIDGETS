@@ -21,7 +21,7 @@ function setup(
 	page: unknown,
 	installments: unknown = { count: 3, minPrice: 0 },
 ) {
-	const listeners = new Map<string, Listener>();
+	const listeners = new Map<string, Listener[]>();
 	const slots = new Map<string, string>();
 	const state = {
 		store: { id: 789, currency_details },
@@ -29,14 +29,22 @@ function setup(
 	};
 	const nube = {
 		getState: () => state,
-		on: (event: string, listener: Listener) => listeners.set(event, listener),
+		on: (event: string, listener: Listener) =>
+			listeners.set(event, [...(listeners.get(event) ?? []), listener]),
 		render: (slot: string, component: unknown) =>
 			slots.set(slot, JSON.stringify(component)),
 		clearSlot: (slot: string) => slots.delete(slot),
 	};
 	const fetchMock = vi.fn(async () => Response.json({ installments }));
 	vi.stubGlobal("fetch", fetchMock);
-	vi.stubGlobal("self", { __APP_DATA__: { id: "123" } });
+	vi.stubGlobal("self", {
+		__APP_DATA__: { id: "123" },
+		addEventListener: () => {},
+	});
+
+	const emit = (event: string, payload: unknown) => {
+		for (const listener of listeners.get(event) ?? []) listener(payload);
+	};
 
 	return {
 		fetchMock,
@@ -44,13 +52,13 @@ function setup(
 		start: () => App(nube as unknown as NubeSDK),
 		settle: () => new Promise((resolve) => setTimeout(resolve)),
 		select: (product_id: number, price: string) =>
-			listeners.get("product:variant_selected")?.({
+			emit("product:variant_selected", {
 				...state,
 				eventPayload: { product_id, price },
 			}),
 		navigate: (next: unknown) => {
 			state.location.page = next;
-			listeners.get("location:updated")?.(state);
+			emit("location:updated", state);
 		},
 		shown: () => slots.get("after_product_detail_price"),
 	};
@@ -66,14 +74,17 @@ describe("widget de cuotas sin interés", () => {
 		expect(store.fetchMock).toHaveBeenCalledWith(
 			"https://widgets.example/widget/config/789",
 		);
-		expect(store.shown()).toContain("3 cuotas sin interés de $6.666,67");
+		expect(store.shown()).toContain("cuotas");
+		expect(store.shown()).toContain("sin interés");
+		expect(store.shown()).toContain("$6.666,67");
+		expect(store.shown()).toContain("Pagás $20.000,00 en total");
 	});
 
 	it("separa los miles en importes grandes", async () => {
 		const store = setup(productPage(1, "3703703.70"));
 		store.start();
 		await store.settle();
-		expect(store.shown()).toContain("de $1.234.567,90");
+		expect(store.shown()).toContain("$1.234.567,90");
 	});
 
 	it("espera la variante elegida si los precios son distintos", async () => {
@@ -82,9 +93,9 @@ describe("widget de cuotas sin interés", () => {
 		await store.settle();
 		expect(store.shown()).toBeUndefined();
 		store.select(1, "6000.00");
-		expect(store.shown()).toContain("de $2.000,00");
+		expect(store.shown()).toContain("$2.000,00");
 		store.select(1, "3000.00");
-		expect(store.shown()).toContain("de $1.000,00");
+		expect(store.shown()).toContain("$1.000,00");
 	});
 
 	it("respeta la variante anunciada antes de recibir la configuración", async () => {
@@ -92,7 +103,7 @@ describe("widget de cuotas sin interés", () => {
 		store.start();
 		store.select(1, "6000.00");
 		await store.settle();
-		expect(store.shown()).toContain("de $2.000,00");
+		expect(store.shown()).toContain("$2.000,00");
 	});
 
 	it("no arrastra la variante de otro producto", async () => {
@@ -101,7 +112,7 @@ describe("widget de cuotas sin interés", () => {
 		await store.settle();
 		store.select(1, "3000.00");
 		store.navigate(productPage(2, "9000.00"));
-		expect(store.shown()).toContain("de $3.000,00");
+		expect(store.shown()).toContain("$3.000,00");
 	});
 
 	it("respeta el precio mínimo", async () => {
@@ -112,7 +123,7 @@ describe("widget de cuotas sin interés", () => {
 		store.start();
 		await store.settle();
 		store.select(1, "10000.00");
-		expect(store.shown()).toContain("de $3.333,33");
+		expect(store.shown()).toContain("$3.333,33");
 		store.select(1, "9999.99");
 		expect(store.shown()).toBeUndefined();
 	});

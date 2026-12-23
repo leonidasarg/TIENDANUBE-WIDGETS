@@ -158,9 +158,12 @@ describe("ruleta de premios", () => {
 		expect(page.text()).toContain("RULETA20");
 	});
 
-	it("si se cierra durante el giro, no vuelve a abrirse", async () => {
+	it("cerrar durante el giro muestra el premio enseguida", async () => {
 		const page = await browser().open();
+		stopAt("20% OFF");
 		page.main();
+		page.close();
+		expect(page.text()).toContain("RULETA20");
 		page.close();
 		await vi.advanceTimersByTimeAsync(RESULT_MS);
 		expect(page.shown()).toBeNull();

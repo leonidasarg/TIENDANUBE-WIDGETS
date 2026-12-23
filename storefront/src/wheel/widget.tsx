@@ -24,9 +24,22 @@ export async function startPrizeWheel(
 	const storage = nube.getBrowserAPIs().asyncLocalStorage;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	const close = () => {
+	const close = () => nube.clearSlot(MODAL_SLOT);
+
+	/**
+	 * Also opens the window again if NubeSDK closed it during the spin, with Esc
+	 * or a click outside: the spin is used, so the shopper has to see the prize.
+	 */
+	const showResult = (winner: number) => {
 		clearTimeout(timer);
-		nube.clearSlot(MODAL_SLOT);
+		nube.render(
+			MODAL_SLOT,
+			<ResultCard
+				prize={slices[winner]}
+				end={endsAt === null ? null : endLabel(endsAt)}
+				onClose={close}
+			/>,
+		);
 	};
 
 	const render = (winner: number | null) =>
@@ -39,7 +52,7 @@ export async function startPrizeWheel(
 				winner={winner}
 				spinDays={SPIN_DAYS}
 				onSpin={spin}
-				onClose={close}
+				onClose={winner === null ? close : () => showResult(winner)}
 			/>,
 		);
 
@@ -57,18 +70,7 @@ export async function startPrizeWheel(
 			.catch((error: unknown) =>
 				console.warn("[widgets] No se pudo recordar el giro", error),
 			);
-		timer = setTimeout(
-			() =>
-				nube.render(
-					MODAL_SLOT,
-					<ResultCard
-						prize={slices[winner]}
-						end={endsAt === null ? null : endLabel(endsAt)}
-						onClose={close}
-					/>,
-				),
-			SPIN_MS + PAUSE_MS,
-		);
+		timer = setTimeout(() => showResult(winner), SPIN_MS + PAUSE_MS);
 	};
 
 	try {

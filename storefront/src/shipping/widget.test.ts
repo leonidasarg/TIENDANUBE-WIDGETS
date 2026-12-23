@@ -134,6 +134,37 @@ describe("widget de envío gratis", () => {
 		expect(store.bar()).toBe("Te faltan $500 para el envío gratis");
 	});
 
+	it.each([
+		["cuenta un cupón que solo figura en el total", 231585.75, 0],
+		["no cuenta el costo de envío del total", 240018.75, 8433],
+	])("%s", async (_, total, shipping) => {
+		const store = await setup({
+			minAmount: 250000,
+			cart: {
+				items: [item("51463.50", 5)],
+				prices: {
+					subtotal: 257317.5,
+					discount_coupon: 0,
+					discount_promotion: 0,
+					discount_gateway: 0,
+					shipping,
+					total,
+				},
+			},
+		});
+		expect(store.bar()).toBe("Te faltan $18.414,25 para el envío gratis");
+	});
+
+	it("ignora un total que todavía no se conoce", async () => {
+		const store = await setup({
+			cart: {
+				items: [item("60000.00")],
+				prices: { subtotal: 60000, total: 0 },
+			},
+		});
+		expect(store.bar()).toBe("¡Llegaste al envío gratis!");
+	});
+
 	it("no confunde un subtotal en centavos con pesos", async () => {
 		const store = await setup({
 			cart: { items: [item("10000.00")], prices: { subtotal: 1000000 } },

@@ -71,22 +71,26 @@ function shortMoney(amount: number, currency: CurrencyDetails) {
 /**
  * What counts toward the minimum, or `null` when it is not known.
  *
- * Tiendanube does not document whether the minimum is compared before or after
- * discounts. This takes the lowest reading, so the bar never announces free
- * shipping that the checkout then denies.
+ * The checkout compares the minimum after discounts. A coupon applied there
+ * lowers `total` but leaves `discount_coupon` at 0, so this takes the lowest
+ * reading. Tiendanube only recalculates that discount in the checkout, so after
+ * a change in the cart it can be out of date, as in the theme's own notice.
  */
 function cartAmount({ items, prices }: NubeSDKState["cart"]): number | null {
-	let total = 0;
+	let sum = 0;
 	for (const { price, quantity } of items) {
 		if (!/^\d+(\.\d+)?$/.test(String(price))) return null;
-		total += Number(price) * quantity;
+		sum += Number(price) * quantity;
 	}
 	const discounted =
 		prices?.subtotal -
 		Math.abs(prices?.discount_coupon ?? 0) -
 		Math.abs(prices?.discount_promotion ?? 0) -
 		Math.abs(prices?.discount_gateway ?? 0);
-	return Number.isFinite(discounted)
-		? Math.max(0, Math.min(total, discounted))
-		: total;
+	const charged = prices?.total - (prices?.shipping ?? 0);
+	const readings = [sum];
+	if (Number.isFinite(discounted)) readings.push(discounted);
+	// Tiendanube fills the prices it does not know with 0.
+	if (prices?.total > 0 && Number.isFinite(charged)) readings.push(charged);
+	return Math.max(0, Math.min(...readings));
 }

@@ -1,12 +1,12 @@
 import type { NubeSDK } from "@tiendanube/nube-sdk-types";
-import type { VideoSliderConfig } from "../../../shared/widget-config.ts";
+import type {
+	SliderVideo,
+	VideoSliderConfig,
+} from "../../../shared/widget-config.ts";
+import { currentProduct, matchScope } from "../scope.ts";
 import { VISIBLE, VideoSlider } from "./slider.tsx";
 
-// Not around a section: their slots change with each theme and home page.
-const SLOTS = {
-	top: "before_main_content",
-	bottom: "before_footer",
-} as const;
+const SLOT = "after_product_description";
 
 export async function startVideoSlider(
 	nube: NubeSDK,
@@ -15,40 +15,39 @@ export async function startVideoSlider(
 	const config = await pendingConfig;
 	if (!config) return;
 
-	const { title, format, videos } = config;
-	const slot = SLOTS[config.position];
-	let shown = false;
+	const { title, format } = config;
+	/** Those of the current product. Without any, there is no slider. */
+	let videos: SliderVideo[] = [];
 	/** Players weigh a lot, so they wait until the slider is on screen. */
 	let reached = false;
 	let watching = false;
 	let current = 0;
 
-	const slider = () => {
-		// On a phone there is one video and part of the next.
-		const visible =
-			nube.getState().device.type === "mobile" ? 2 : VISIBLE[format];
-		return (
-			<VideoSlider
-				title={title}
-				format={format}
-				videos={videos}
-				// Taking the player away also stops a video that was left behind.
-				isLoaded={(index) =>
-					reached && index >= current && index < current + visible
-				}
-				onIndexChange={(index) => {
-					if (index === current) return;
-					current = index;
-					if (shown) nube.render(slot, slider());
-				}}
-			/>
-		);
+	const slider = () => (
+		<VideoSlider
+			title={title}
+			format={format}
+			videos={videos}
+			// Taking the player away also stops a video that was left behind.
+			isLoaded={(index) =>
+				reached && index >= current && index < current + VISIBLE[format]
+			}
+			onIndexChange={(index) => {
+				if (index === current) return;
+				current = index;
+				render();
+			}}
+		/>
+	);
+
+	const render = () => {
+		if (videos.length > 0) nube.render(SLOT, slider());
 	};
 
 	const load = () => {
 		if (reached) return;
 		reached = true;
-		if (shown) nube.render(slot, slider());
+		render();
 	};
 
 	const watch = async () => {
@@ -65,11 +64,14 @@ export async function startVideoSlider(
 
 	const update = () => {
 		// The page may have changed its slots, so render again.
-		if (shown) nube.clearSlot(slot);
-		shown = nube.getState().location.page.type === "home";
-		if (!shown) return;
+		if (videos.length > 0) nube.clearSlot(SLOT);
+		const product = currentProduct(nube.getState());
+		videos = product
+			? config.videos.filter((video) => matchScope(product, video))
+			: [];
 		current = 0;
-		nube.render(slot, slider());
+		if (videos.length === 0) return;
+		render();
 		watch().catch((error) => {
 			console.warn("[widgets] No se pudo seguir el slider de videos", error);
 			load();

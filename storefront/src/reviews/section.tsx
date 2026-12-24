@@ -104,6 +104,25 @@ const Meta = styled(Row)`
 	gap: 4px 10px;
 `;
 
+// NubeSDK draws the label of a `Field` after the input, for themes that float
+// it inside. Patagonia does not float it, so it ended up below. This also undoes the
+// floating, so that every theme looks the same.
+// Below 16px, iPhones zoom in when a field is tapped.
+const labelsAbove = `
+	& .has-float-label { display: flex; flex-direction: column; }
+	& .has-float-label label {
+		order: -1;
+		position: static !important;
+		transform: none !important;
+		margin: 0 0 6px !important;
+		padding: 0 !important;
+		font-size: 14px !important;
+		opacity: 1 !important;
+	}
+	& .nube-textarea label { display: block; margin: 0 0 6px !important; }
+	& textarea { font-size: 16px !important; }
+`;
+
 const Form = styled(Column)`
 	box-sizing: border-box;
 	width: 100%;
@@ -111,6 +130,7 @@ const Form = styled(Column)`
 	padding: 20px;
 	border: 1px solid ${LINE};
 	border-radius: 12px;
+	${labelsAbove}
 `;
 
 const RatingButton = styled(Button)`

@@ -47,8 +47,6 @@ export function App(nube: NubeSDK) {
 		nube,
 		config.then(({ couponPopup }) => couponPopup),
 	);
-	// Before the videos: both can use `before_footer`, on different pages, and
-	// this one has to leave it free first.
 	startReviews(
 		nube,
 		config.then(({ reviews }) => reviews),

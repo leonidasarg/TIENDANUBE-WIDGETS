@@ -58,6 +58,7 @@ const buttonsOf = (node: unknown): Node[] => {
 async function setup(page: unknown, overrides = {}) {
 	const listeners = new Map<string, (state: unknown) => void>();
 	const sent: [string, unknown][] = [];
+	const visited: string[] = [];
 	let shown: unknown;
 	const state = {
 		store: {
@@ -81,6 +82,9 @@ async function setup(page: unknown, overrides = {}) {
 		},
 		send: (event: string, modifier?: () => unknown) =>
 			sent.push([event, modifier?.()]),
+		getBrowserAPIs: () => ({
+			navigate: (route: string) => visited.push(route),
+		}),
 	};
 	await startQuantityPromo(
 		nube as unknown as NubeSDK,
@@ -88,14 +92,18 @@ async function setup(page: unknown, overrides = {}) {
 	);
 	const emit = (event: string, eventPayload: unknown = null) =>
 		listeners.get(event)?.({ ...state, eventPayload });
+	const button = (text: string) =>
+		buttonsOf(shown).find((node) => textOf(node).startsWith(text));
 	return {
 		sent,
+		visited,
 		emit,
 		text: () => textOf(shown),
-		options: () => buttonsOf(shown).slice(0, -1),
+		options: () => buttonsOf(shown).filter(({ ariaLabel }) => ariaLabel),
 		selected: () =>
 			buttonsOf(shown).find(({ ariaCurrent }) => ariaCurrent)?.ariaLabel,
-		add: () => buttonsOf(shown).at(-1)?.onClick?.(),
+		add: () => button("Agregar")?.onClick?.(),
+		viewCart: () => button("Ver carrito"),
 	};
 }
 
@@ -135,6 +143,15 @@ describe("widget de promos por cantidad", () => {
 		store.emit("cart:add:success");
 		expect(store.sent.at(-1)?.[0]).toBe("cart:open");
 		expect(store.text()).toContain("Ya están en tu carrito");
+	});
+
+	it("ofrece ver el carrito después de agregar, por si no se abre solo", async () => {
+		const store = await setup(productPage(variant(10, "20000.00")));
+		store.add();
+		expect(store.viewCart()).toBeUndefined();
+		store.emit("cart:add:success");
+		store.viewCart()?.onClick?.();
+		expect(store.visited).toEqual(["/comprar/"]);
 	});
 
 	it("avisa si la tienda rechaza el agregado o no contesta", async () => {

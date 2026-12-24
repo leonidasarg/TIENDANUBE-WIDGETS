@@ -64,6 +64,7 @@ export async function startQuantityPromo(
 					update();
 				}}
 				onAdd={add}
+				onViewCart={() => nube.getBrowserAPIs().navigate("/comprar/")}
 			/>,
 		);
 	};
@@ -86,6 +87,7 @@ export async function startQuantityPromo(
 	nube.on("cart:add:success", () => {
 		if (status !== "adding") return;
 		setStatus("added");
+		// Stores without a quick cart ignore this. The card has its own button.
 		nube.send("cart:open");
 	});
 	nube.on("cart:add:fail", () => {

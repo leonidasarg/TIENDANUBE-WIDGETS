@@ -11,7 +11,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Preguntas frecuentes | Preguntas que se abren al tocarlas, para todos los productos, una categoría o un producto | Debajo del cálculo de envío |
 | Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Debajo de los medios de pago: arriba de las variantes en Ipanema, debajo del botón de compra en Patagonia |
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
-| Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo, para todos los productos, una categoría o un producto | Debajo de la descripción |
+| Slider de videos | Videos de YouTube, de Instagram o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo, para todos los productos, una categoría o un producto | Debajo de la descripción |
 | Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o del pie si no hay |
 | Ruleta de premios | Una ruleta que el cliente gira para llevarse uno de los cupones cargados, sin dejar su email | Ventana sobre cualquier página, menos el checkout |
 
@@ -29,7 +29,7 @@ Las preguntas frecuentes, los talles y los videos eligen los productos por nombr
 
 El popup recuerda en el navegador que ya se mostró, por 4 horas desde la última página abierta, así no se repite en cada pestaña. Si el navegador no deja guardar ese dato, no aparece. No pide ni guarda datos de los clientes. El cupón se crea aparte, en Tiendanube.
 
-El slider de videos usa los componentes `Carousel` y `Video` de NubeSDK. Carga los reproductores recién cuando el cliente llega al slider, y solo los de los videos a la vista: al pasar de video, el anterior se detiene. Los videos se cargan por link, porque la app no guarda archivos. Instagram, TikTok y Vimeo no tienen reproductor en NubeSDK.
+El slider de videos usa los componentes `Carousel` y `Video` de NubeSDK. Carga los reproductores recién cuando el cliente llega al slider, y solo los de los videos a la vista: al pasar de video, el anterior se detiene. Los videos se cargan por link, porque la app no guarda archivos. Los de Instagram usan la tarjeta que da Instagram para insertar publicaciones, dentro de un `Iframe`: la cuenta tiene que ser pública, sin límite de edad (las de bebidas alcohólicas suelen tenerlo) y permitir insertar. Con música con derechos, puede que el video solo se vea en Instagram. TikTok y Vimeo no tienen reproductor en NubeSDK.
 
 Las reseñas llegan por un formulario abierto a cualquiera, así que ninguna se publica sin aprobación en `/config/reviews`. Además se acepta una por producto y email, 5 por hora desde la misma dirección IP, sin links, y hasta 200 sin revisar por tienda. La app no comprueba la compra: eso necesita permiso para leer pedidos y reinstalar la app.
 

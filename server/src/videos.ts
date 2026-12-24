@@ -64,27 +64,28 @@ export function readVideoSliderForm(
 	};
 }
 
+function linkOf(video: SliderVideo): string {
+	if (video.type === "youtube") {
+		return `https://www.youtube.com/watch?v=${video.id}`;
+	}
+	if (video.type === "instagram") {
+		return `https://www.instagram.com/reel/${video.id}/`;
+	}
+	return video.src;
+}
+
 export const videoSliderForm = ({
 	videos,
 	...settings
 }: VideoSliderSettings): VideoSliderForm => ({
 	...settings,
 	videos: withSpareRows(
-		videos.map((video) =>
-			video.type === "youtube"
-				? {
-						link: `https://www.youtube.com/watch?v=${video.id}`,
-						title: video.title,
-						poster: "",
-						scope: scopeText(video),
-					}
-				: {
-						link: video.src,
-						title: video.title,
-						poster: video.poster ?? "",
-						scope: scopeText(video),
-					},
-		),
+		videos.map((video) => ({
+			link: linkOf(video),
+			title: video.title,
+			poster: video.type === "file" ? (video.poster ?? "") : "",
+			scope: scopeText(video),
+		})),
 	),
 });
 
@@ -112,6 +113,15 @@ function youtubeId(url: URL): string | null {
 	return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
 
+/** `null` when the link belongs to Instagram but not to a post. */
+function instagramId(url: URL): string | null {
+	// The name of the account can come first: /bodega/reel/DhUFHRIBttP/
+	const id = /^(?:\/[\w.]+)?\/(?:reels?|p|tv)\/([\w-]{5,40})(?:\/|$)/.exec(
+		url.pathname,
+	)?.[1];
+	return id && !/^\/share\//.test(url.pathname) ? id : null;
+}
+
 function parseVideo({
 	link,
 	title,
@@ -135,10 +145,19 @@ function parseVideo({
 			? { video: { type: "youtube", id, title, ...target.scope } }
 			: { error: "el link de YouTube tiene que ser de un video." };
 	}
+	if (isHost(url, "instagram.com")) {
+		const id = instagramId(url);
+		return id
+			? { video: { type: "instagram", id, title, ...target.scope } }
+			: {
+					error:
+						"el link de Instagram tiene que ser de un reel o una publicación, como instagram.com/reel/…. Abrilo en el navegador y copiá esa dirección.",
+				};
+	}
 	if (!/\.(mp4|m3u8)$/i.test(url.pathname)) {
 		return {
 			error:
-				"el link tiene que ser de YouTube o de un archivo .mp4. Los de Instagram, TikTok y Vimeo no se pueden mostrar.",
+				"el link tiene que ser de YouTube, de Instagram o de un archivo .mp4. Los de TikTok y Vimeo no se pueden mostrar.",
 		};
 	}
 	if (url.protocol !== "https:") {
@@ -184,7 +203,7 @@ export function parseVideoSliderForm(
 		const result = parseVideo(row);
 		if ("error" in result) return { error: `${name}: ${result.error}` };
 		const { video } = result;
-		const key = video.type === "youtube" ? video.id : video.src;
+		const key = linkOf(video);
 		if (seen.has(key)) return { error: `${name}: ya está en la lista.` };
 		seen.add(key);
 		videos.push(video);

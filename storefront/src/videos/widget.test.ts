@@ -137,6 +137,22 @@ describe("slider de videos", () => {
 		]);
 	});
 
+	it("muestra los de Instagram con su propia tarjeta", async () => {
+		const page = await store({
+			videos: ["a", "b", "c", "d"].map((id) => ({
+				...youtube(id),
+				type: "instagram" as const,
+			})),
+		});
+		expect(page.find("iframe")).toHaveLength(0);
+		page.view(true);
+		expect(page.find("iframe").map(({ src }) => src)).toEqual([
+			"https://www.instagram.com/reel/a/embed/",
+			"https://www.instagram.com/reel/b/embed/",
+			"https://www.instagram.com/reel/c/embed/",
+		]);
+	});
+
 	it("muestra los videos de cada producto", async () => {
 		const page = await store({
 			videos: [

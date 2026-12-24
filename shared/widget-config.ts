@@ -81,6 +81,7 @@ export type SliderVideo = ProductScope & {
 	title: string;
 } & (
 		| { type: "youtube"; id: string }
+		| { type: "instagram"; id: string }
 		| {
 				type: "file";
 				src: `https://${string}`;

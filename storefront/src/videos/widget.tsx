@@ -4,7 +4,7 @@ import type {
 	VideoSliderConfig,
 } from "../../../shared/widget-config.ts";
 import { currentProduct, matchScope } from "../scope.ts";
-import { VISIBLE, VideoSlider } from "./slider.tsx";
+import { VideoSlider, visibleVideos } from "./slider.tsx";
 
 const SLOT = "after_product_description";
 
@@ -30,7 +30,9 @@ export async function startVideoSlider(
 			videos={videos}
 			// Taking the player away also stops a video that was left behind.
 			isLoaded={(index) =>
-				reached && index >= current && index < current + VISIBLE[format]
+				reached &&
+				index >= current &&
+				index < current + visibleVideos(format, videos)
 			}
 			onIndexChange={(index) => {
 				if (index === current) return;

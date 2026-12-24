@@ -2,6 +2,7 @@ import {
 	Box,
 	Carousel,
 	Column,
+	Iframe,
 	Image,
 	Row,
 	Text,
@@ -88,6 +89,11 @@ const Vertical = styled(Carousel.Item)`
 	flex: 0 0 max(200px, 42%);
 	min-width: 0;
 `;
+// Instagram shows its own card, with the same shape in both formats.
+const Post = styled(Carousel.Item)`
+	flex: 0 0 min(300px, 88%);
+	min-width: 0;
+`;
 
 // NubeSDK gives every YouTube player a box of 16:9, even inside a vertical one.
 const FRAME = `
@@ -101,6 +107,16 @@ const FRAME = `
 `;
 const HorizontalFrame = styled(Box)`${FRAME} aspect-ratio: 16 / 9;`;
 const VerticalFrame = styled(Box)`${FRAME} aspect-ratio: 9 / 16;`;
+// The video of Instagram is 4:5, and its header and footer take 190 px more.
+const PostFrame = styled(Box)`
+	${FRAME}
+	box-sizing: content-box;
+	height: 190px;
+	padding-bottom: 125%;
+	width: calc(100% - 2px);
+	border: 1px solid #dbdbdb;
+	background: #fff;
+`;
 
 const Cover = styled(Image)`
 	display: block;
@@ -118,20 +134,31 @@ const Caption = styled(Text)`
 `;
 
 /** Most videos on screen at once, counting the one that is cut off. */
-export const VISIBLE: Record<VideoFormat, number> = {
-	horizontal: 2,
-	vertical: 3,
-};
+export const visibleVideos = (format: VideoFormat, videos: SliderVideo[]) =>
+	format === "vertical" || videos.some(({ type }) => type === "instagram")
+		? 3
+		: 2;
 
-const coverOf = (video: SliderVideo) =>
-	video.type === "youtube"
-		? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`
-		: video.poster;
+function coverOf(video: SliderVideo): string | null {
+	if (video.type === "youtube") {
+		return `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`;
+	}
+	return video.type === "file" ? video.poster : null;
+}
 
 function Player({
 	video,
 	format,
 }: { video: SliderVideo; format: VideoFormat }) {
+	if (video.type === "instagram") {
+		return (
+			<Iframe
+				src={`https://www.instagram.com/reel/${video.id}/embed/`}
+				width="100%"
+				height="100%"
+			/>
+		);
+	}
 	return (
 		<Video.Root width="100%" height="100%">
 			{video.type === "youtube" ? (
@@ -158,13 +185,13 @@ export function VideoSlider({
 	isLoaded: (index: number) => boolean;
 	onIndexChange: (index: number) => void;
 }) {
-	const Item =
+	const VideoItem =
 		format === "vertical"
 			? Vertical
 			: videos.length === 1
 				? Single
 				: Horizontal;
-	const Frame = format === "vertical" ? VerticalFrame : HorizontalFrame;
+	const VideoFrame = format === "vertical" ? VerticalFrame : HorizontalFrame;
 	return (
 		// The id lets the widget know when the slider is on screen.
 		<Section id="video-slider">
@@ -187,6 +214,9 @@ export function VideoSlider({
 					{videos.map((video, index) => {
 						const id = `video-${index}`;
 						const cover = coverOf(video);
+						const isPost = video.type === "instagram";
+						const Item = isPost ? Post : VideoItem;
+						const Frame = isPost ? PostFrame : VideoFrame;
 						return (
 							<Item key={id} id={id}>
 								<Frame>

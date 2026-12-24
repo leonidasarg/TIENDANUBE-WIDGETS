@@ -76,29 +76,25 @@ export type CouponPopupConfig = {
 	delaySeconds: number;
 };
 
-export type SliderVideo = {
+export type SliderVideo = ProductScope & {
 	/** Shown under the video. Can be empty. */
 	title: string;
 } & (
-	| { type: "youtube"; id: string }
-	| {
-			type: "file";
-			src: `https://${string}`;
-			poster: `https://${string}` | null;
-	  }
-);
+		| { type: "youtube"; id: string }
+		| {
+				type: "file";
+				src: `https://${string}`;
+				poster: `https://${string}` | null;
+		  }
+	);
 
 /** Shape of every card in the slider: 16:9 or 9:16. */
 export type VideoFormat = "horizontal" | "vertical";
-
-/** Before or after all the sections of the home page. */
-export type VideoPosition = "top" | "bottom";
 
 export type VideoSliderConfig = {
 	/** Can be empty. */
 	title: string;
 	format: VideoFormat;
-	position: VideoPosition;
 	videos: SliderVideo[];
 };
 

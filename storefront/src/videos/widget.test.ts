@@ -3,11 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VideoSliderConfig } from "../../../shared/widget-config.ts";
 import { startVideoSlider } from "./widget.tsx";
 
-const youtube = (id: string) => ({ type: "youtube" as const, id, title: id });
+const everywhere = { categories: [], productHandles: [] };
+const youtube = (id: string) => ({
+	type: "youtube" as const,
+	id,
+	title: id,
+	...everywhere,
+});
 const config: VideoSliderConfig = {
 	title: "Conocé la bodega",
 	format: "horizontal",
-	position: "bottom",
 	videos: ["uno", "dos", "tres", "cuatro", "cinco"].map(youtube),
 };
 
@@ -23,21 +28,23 @@ const nodes = (node: unknown): Node[] => {
 	return [node as Node, ...nodes((node as Node).children)];
 };
 
+const pageOf = (type: string, handle = "malbec-x6", category = "Tintos") => ({
+	type,
+	data: {
+		product: { handle: { es: handle }, categories: [{ name: category }] },
+	},
+});
+
 async function store({
-	page = "home",
-	device = "desktop",
+	page = "product",
 	observer = { ok: true } as { ok: boolean },
 	...overrides
 }: Partial<VideoSliderConfig> & {
 	page?: string;
-	device?: string;
 	observer?: { ok: boolean } | Error;
 } = {}) {
 	const slots = new Map<string, unknown>();
-	const state = {
-		location: { page: { type: page } },
-		device: { type: device },
-	};
+	const state = { location: { page: pageOf(page) } };
 	let onView = (_: { visible: boolean }) => {};
 	let onNavigate = () => {};
 	const watch = vi.fn(async (_: unknown, callback: typeof onView) => {
@@ -70,8 +77,8 @@ async function store({
 		view: (visible: boolean) => onView({ visible }),
 		swipe: (index: number) =>
 			find("carouselRoot")[0].onIndexChange?.({ value: { index } }),
-		navigate: (type: string) => {
-			state.location.page.type = type;
+		navigate: (...page: Parameters<typeof pageOf>) => {
+			state.location.page = pageOf(...page);
 			onNavigate();
 		},
 	};
@@ -87,27 +94,21 @@ afterEach(() => {
 
 describe("slider de videos", () => {
 	it("muestra solo las portadas hasta que el cliente llega", async () => {
-		const home = await store();
-		expect([...home.slots.keys()]).toEqual(["before_footer"]);
-		expect(home.find("carouselItem")).toHaveLength(5);
-		expect(home.find("img")).toHaveLength(5);
-		home.view(false);
-		expect(home.players()).toEqual([]);
-		home.view(true);
-		expect(home.players()).toEqual(["uno", "dos", "tres"]);
+		const page = await store();
+		expect([...page.slots.keys()]).toEqual(["after_product_description"]);
+		expect(page.find("carouselItem")).toHaveLength(5);
+		expect(page.find("img")).toHaveLength(5);
+		page.view(false);
+		expect(page.players()).toEqual([]);
+		page.view(true);
+		expect(page.players()).toEqual(["uno", "dos"]);
 	});
 
 	it("saca los videos que quedaron atrás", async () => {
-		const home = await store();
-		home.view(true);
-		home.swipe(2);
-		expect(home.players()).toEqual(["tres", "cuatro", "cinco"]);
-	});
-
-	it("carga menos reproductores en el celular", async () => {
-		const home = await store({ device: "mobile" });
-		home.view(true);
-		expect(home.players()).toEqual(["uno", "dos"]);
+		const page = await store();
+		page.view(true);
+		page.swipe(3);
+		expect(page.players()).toEqual(["cuatro", "cinco"]);
 	});
 
 	it.each([
@@ -115,40 +116,55 @@ describe("slider de videos", () => {
 		["seguirlo falla", new Error("sin puente")],
 	])("carga los videos igual si %s", async (_, observer) => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
-		const home = await store({ observer });
-		expect(home.players()).toEqual(["uno", "dos", "tres"]);
+		const page = await store({ observer });
+		expect(page.players()).toEqual(["uno", "dos"]);
 	});
 
 	it("reproduce archivos propios, con o sin portada", async () => {
-		const home = await store({
-			position: "top",
+		const file = { type: "file" as const, title: "", ...everywhere };
+		const page = await store({
 			format: "vertical",
 			videos: [
-				{ type: "file", src: "https://x.com/a.mp4", poster: null, title: "" },
-				{
-					type: "file",
-					src: "https://x.com/b.mp4",
-					poster: "https://x.com/b.jpg",
-					title: "",
-				},
+				{ ...file, src: "https://x.com/a.mp4", poster: null },
+				{ ...file, src: "https://x.com/b.mp4", poster: "https://x.com/b.jpg" },
 			],
 		});
-		expect([...home.slots.keys()]).toEqual(["before_main_content"]);
-		expect(home.find("img")).toHaveLength(1);
-		home.view(true);
-		expect(home.find("videoPlayer")).toMatchObject([
+		expect(page.find("img")).toHaveLength(1);
+		page.view(true);
+		expect(page.find("videoPlayer")).toMatchObject([
 			{ src: "https://x.com/a.mp4", aspectRatio: "9/16" },
 			{ src: "https://x.com/b.mp4", poster: "https://x.com/b.jpg" },
 		]);
 	});
 
-	it("aparece solo en el inicio", async () => {
-		const home = await store({ page: "product" });
-		expect(home.slots.size).toBe(0);
-		expect(home.watch).not.toHaveBeenCalled();
-		home.navigate("home");
-		expect(home.slots.size).toBe(1);
-		home.navigate("checkout");
-		expect(home.slots.size).toBe(0);
+	it("muestra los videos de cada producto", async () => {
+		const page = await store({
+			videos: [
+				youtube("todos"),
+				{ ...youtube("tintos"), categories: ["tintos"] },
+				{ ...youtube("aceite"), productHandles: ["aceite"] },
+			],
+		});
+		page.view(true);
+		expect(page.players()).toEqual(["todos", "tintos"]);
+		page.navigate("product", "aceite", "Aceites");
+		expect(page.players()).toEqual(["todos", "aceite"]);
+	});
+
+	it("no aparece si el producto no tiene videos", async () => {
+		const page = await store({
+			videos: [{ ...youtube("aceite"), productHandles: ["aceite"] }],
+		});
+		expect(page.slots.size).toBe(0);
+		page.navigate("product", "aceite");
+		expect(page.slots.size).toBe(1);
+		page.navigate("product");
+		expect(page.slots.size).toBe(0);
+	});
+
+	it.each(["home", "category"])("no aparece en %s", async (type) => {
+		const page = await store({ page: type });
+		expect(page.slots.size).toBe(0);
+		expect(page.watch).not.toHaveBeenCalled();
 	});
 });

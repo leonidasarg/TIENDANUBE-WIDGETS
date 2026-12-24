@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import type { SliderVideo } from "../../shared/widget-config.ts";
 import type { ProductReviews } from "../../shared/widget-config.ts";
 import type { CountdownBannerSettings } from "./countdown.ts";
 import type { FaqSettings } from "./faq.ts";
@@ -183,10 +184,11 @@ const SCHEMA = `
 		enabled boolean not null,
 		title text not null,
 		format text not null check (format in ('horizontal', 'vertical')),
-		position text not null check (position in ('top', 'bottom')),
 		videos jsonb not null,
 		updated_at timestamptz not null default now()
 	);
+
+	alter table widgets.video_sliders drop column if exists position;
 
 	create table if not exists widgets.prize_wheels (
 		store_id bigint primary key references widgets.stores (id) on delete cascade,
@@ -478,7 +480,7 @@ export async function createPostgresRepository(
 
 		async getVideoSlider(storeId) {
 			const [row] = await sql`
-				select enabled, title, format, position, videos
+				select enabled, title, format, videos
 				from widgets.video_sliders
 				where store_id = ${storeId}
 			`;
@@ -487,27 +489,26 @@ export async function createPostgresRepository(
 				enabled: row.enabled,
 				title: row.title,
 				format: row.format,
-				position: row.position,
-				videos: row.videos,
+				// Videos saved when the slider was in the home page have no products.
+				videos: row.videos.map((video: SliderVideo) => ({
+					...video,
+					categories: video.categories ?? [],
+					productHandles: video.productHandles ?? [],
+				})),
 			};
 		},
 
-		async saveVideoSlider(
-			storeId,
-			{ enabled, title, format, position, videos },
-		) {
+		async saveVideoSlider(storeId, { enabled, title, format, videos }) {
 			await sql`
 				insert into widgets.video_sliders
-					(store_id, enabled, title, format, position, videos)
+					(store_id, enabled, title, format, videos)
 				values (
-					${storeId}, ${enabled}, ${title}, ${format}, ${position},
-					${sql.json(videos)}
+					${storeId}, ${enabled}, ${title}, ${format}, ${sql.json(videos)}
 				)
 				on conflict (store_id) do update set
 					enabled = excluded.enabled,
 					title = excluded.title,
 					format = excluded.format,
-					position = excluded.position,
 					videos = excluded.videos,
 					updated_at = now()
 			`;

@@ -189,7 +189,6 @@ export function createApp({ env, repository, fetchFn }: AppOptions) {
 				? {
 						title: videoSlider.title,
 						format: videoSlider.format,
-						position: videoSlider.position,
 						videos: videoSlider.videos,
 					}
 				: null,

@@ -817,6 +817,22 @@ describe("configuración del slider de videos", () => {
 		expect(published.videos[0].id).toBe("YE7VzlLtp-4");
 	});
 
+	it.each([
+		"https://www.instagram.com/reel/DhUFHRIBttP/?igsh=abc==",
+		"instagram.com/reels/DhUFHRIBttP",
+		"https://www.instagram.com/p/DhUFHRIBttP/",
+		"https://www.instagram.com/una.bodega/reel/DhUFHRIBttP/",
+	])("entiende el link de Instagram %s", async (link0) => {
+		const { published, page } = await saveVideos({ link0 });
+		expect(published.videos[0]).toMatchObject({
+			type: "instagram",
+			id: "DhUFHRIBttP",
+		});
+		expect(page).toContain(
+			'value="https://www.instagram.com/reel/DhUFHRIBttP/"',
+		);
+	});
+
 	it("no lo publica apagado", async () => {
 		const { response, published } = await saveVideos({ enabled: "" });
 		expect(response.status).toBe(303);
@@ -829,7 +845,12 @@ describe("configuración del slider de videos", () => {
 			"un sitio parecido a YouTube",
 			{ link0: "https://noyoutube.com/watch?v=YE7VzlLtp-4" },
 		],
-		["un link de Instagram", { link0: "https://www.instagram.com/reel/abc/" }],
+		["una cuenta de Instagram", { link0: "https://www.instagram.com/bodega/" }],
+		[
+			"un link corto de Instagram",
+			{ link0: "https://www.instagram.com/share/reel/BAbcdEfGh1" },
+		],
+		["un link de TikTok", { link0: "https://www.tiktok.com/@bodega/video/1" }],
 		["un texto que no es un link", { link0: "mi video" }],
 		["un archivo sin https", { link2: "http://cdn.x.com/bodega.mp4" }],
 		["una portada sin https", { poster2: "http://cdn.x.com/bodega.jpg" }],

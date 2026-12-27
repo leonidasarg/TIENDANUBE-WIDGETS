@@ -951,16 +951,23 @@ export function VideoSliderPage({
 
 				<p class="help">
 					Los videos de YouTube tienen que ser públicos o no listados. Los links
-					de Instagram, TikTok y Vimeo no se pueden mostrar. Para usar un
-					archivo propio, pegá un link https:// que termine en .mp4. Para borrar
-					un video, vaciá sus campos. Al guardar aparecen más lugares.
+					de TikTok y Vimeo no se pueden mostrar. Para usar un archivo propio,
+					pegá un link https:// que termine en .mp4. Para borrar un video, vaciá
+					sus campos. Al guardar aparecen más lugares.
+				</p>
+				<p class="help">
+					Los de Instagram tienen que ser de una cuenta pública, sin límite de
+					edad y que permita insertar sus publicaciones. Las cuentas de bebidas
+					alcohólicas suelen tener ese límite, y ahí el video no aparece. Si usa
+					música con derechos, puede que solo se vea en Instagram. En esos casos
+					subí el mismo video a YouTube como Short y pegá ese link.
 				</p>
 				{form.videos.map((video, index) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: the order is fixed
 					<fieldset class="item" key={`video${index}`}>
 						<legend>Video {index + 1}</legend>
 						<label>
-							Link de YouTube o del archivo
+							Link de YouTube, de Instagram o del archivo
 							<input
 								type="text"
 								inputmode="url"

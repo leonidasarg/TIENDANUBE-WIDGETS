@@ -12,7 +12,7 @@ App privada de Tiendanube que agrega widgets a la tienda con [NubeSDK](https://n
 | Tabla de talles | "Tabla de talles", que se abre con las medidas de esa prenda y cómo medirse | Debajo de los medios de pago: arriba de las variantes en Ipanema, debajo del botón de compra en Patagonia |
 | Popup con cupón | Un título, un texto y un cupón para copiar, una sola vez por visita | Ventana sobre cualquier página, menos el checkout |
 | Slider de videos | Videos de YouTube o archivos .mp4 uno al lado del otro, horizontales o verticales, que se reproducen ahí mismo, para todos los productos, una categoría o un producto | Debajo de la descripción |
-| Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o del pie si no hay |
+| Reseñas de clientes | Promedio de estrellas, opiniones y un formulario para dejar la propia. La tienda aprueba cada una antes de publicarla | Debajo del nombre del producto (promedio) y arriba de los productos relacionados, o al final de la página si no hay |
 | Ruleta de premios | Una ruleta que el cliente gira para llevarse uno de los cupones cargados, sin dejar su email | Ventana sobre cualquier página, menos el checkout |
 
 El widget de cuotas solo anuncia. Las cuotas se activan en el medio de pago (Pago Nube, Mercado Pago). NubeSDK no informa cuántas ofrece la tienda, así que la cantidad se carga en la configuración de la app y tiene que coincidir.

@@ -1,4 +1,8 @@
-import type { NubeSDK, ProductDetails } from "@tiendanube/nube-sdk-types";
+import type {
+	DynamicSlot,
+	NubeSDK,
+	ProductDetails,
+} from "@tiendanube/nube-sdk-types";
 import type {
 	ProductReviews,
 	ReviewsConfig,
@@ -13,9 +17,9 @@ import {
 
 const SUMMARY_SLOT = "after_product_detail_name";
 const PREFERRED_SLOT = "before_product_detail_related_products";
-/** Every page has it. The other one goes away with the related products. */
+/** Every page has it, but some themes put it inside the footer. */
 const FALLBACK_SLOT = "before_footer";
-type SectionSlot = typeof PREFERRED_SLOT | typeof FALLBACK_SLOT;
+type SectionSlot = typeof PREFERRED_SLOT | typeof FALLBACK_SLOT | DynamicSlot;
 
 const emptyDraft = (): Draft => ({
 	rating: 0,
@@ -120,12 +124,26 @@ export async function startReviews(
 	await refresh();
 }
 
+/**
+ * Before the related products, or after the last section when there are none.
+ * Themes made of sections, such as Ipanema, only have the dynamic slots.
+ */
 async function findSlot(nube: NubeSDK): Promise<SectionSlot> {
 	try {
-		const slots = await nube.api.getAvailableSlots().getStatic();
-		return slots.some(({ slotId }) => slotId === PREFERRED_SLOT)
-			? PREFERRED_SLOT
-			: FALLBACK_SLOT;
+		const slots = await nube.api.getAvailableSlots().getAll();
+		if (slots.static.some(({ slotId }) => slotId === PREFERRED_SLOT)) {
+			return PREFERRED_SLOT;
+		}
+		const sections = slots.dynamic.toSorted(
+			(a, b) => a.sectionIndex - b.sectionIndex,
+		);
+		const slot =
+			sections.find(
+				({ type, sectionType }) =>
+					type === "before_dynamic_section" &&
+					sectionType === "related-products",
+			) ?? sections.findLast(({ type }) => type === "after_dynamic_section");
+		return slot ?? FALLBACK_SLOT;
 	} catch {
 		return FALLBACK_SLOT;
 	}

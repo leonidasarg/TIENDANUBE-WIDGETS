@@ -7,6 +7,10 @@ const NAME = "after_product_detail_name";
 const RELATED = "before_product_detail_related_products";
 const FOOTER = "before_footer";
 
+type Slot = string | { slotId: string };
+const slotName = (slot: Slot) =>
+	typeof slot === "string" ? slot : slot.slotId;
+
 const none: ProductReviews = { average: 0, count: 0, reviews: [] };
 const two: ProductReviews = {
 	average: 4.5,
@@ -54,11 +58,13 @@ async function setup({
 	data = two,
 	acceptNew = true,
 	slots = [RELATED],
+	sections = [],
 }: {
 	page?: unknown;
 	data?: ProductReviews;
 	acceptNew?: boolean;
 	slots?: string[] | null;
+	sections?: string[];
 } = {}) {
 	const shown = new Map<string, unknown>();
 	const state = { store: { id: 789 }, location: { page } };
@@ -68,13 +74,26 @@ async function setup({
 		on: (_: string, listener: () => void) => {
 			update = listener;
 		},
-		render: (slot: string, component: unknown) => shown.set(slot, component),
-		clearSlot: (slot: string) => shown.delete(slot),
+		render: (slot: Slot, component: unknown) =>
+			shown.set(slotName(slot), component),
+		clearSlot: (slot: Slot) => shown.delete(slotName(slot)),
 		api: {
 			getAvailableSlots: () => ({
-				getStatic: async () => {
+				getAll: async () => {
 					if (!slots) throw new Error("sin datos");
-					return slots.map((slotId) => ({ slotId }));
+					return {
+						static: slots.map((slotId) => ({ slotId })),
+						dynamic: sections.flatMap((sectionType, sectionIndex) =>
+							["before_dynamic_section", "after_dynamic_section"].map(
+								(type) => ({
+									type,
+									sectionType,
+									sectionIndex,
+									slotId: `${type}_${sectionType}`,
+								}),
+							),
+						),
+					};
 				},
 			}),
 		},
@@ -152,6 +171,21 @@ describe("reseñas de clientes", () => {
 			expect(store.text(FOOTER)).toContain("Muy cómodo");
 		},
 	);
+
+	it.each([
+		[
+			["main-product", "related-products", "related-products"],
+			"before_dynamic_section_related-products",
+		],
+		[
+			["main-product", "product-description"],
+			"after_dynamic_section_product-description",
+		],
+	])("usa las secciones de la plantilla (%o)", async (sections, slot) => {
+		const store = await setup({ slots: [], sections });
+		expect(store.text(slot)).toContain("Muy cómodo");
+		expect(store.shown.has(FOOTER)).toBe(false);
+	});
 
 	it("envía lo que escribió el cliente y lo confirma", async () => {
 		const store = await setup();

@@ -18,6 +18,8 @@ import { ON_PRIMARY, PRIMARY, TEXT } from "../colors.ts";
 
 const GAP = 16;
 
+// Ipanema can have the description twice in a page, and the slider in both. The
+// last rule hides the one that comes after another.
 const Section = styled(Column)`
 	box-sizing: border-box;
 	width: 100%;
@@ -25,6 +27,7 @@ const Section = styled(Column)`
 	margin: 24px 0;
 	color: ${TEXT};
 	font-family: ${theme.typography.body.font};
+	:has(&) ~ * & { display: none; }
 `;
 
 const Header = styled(Row)`
